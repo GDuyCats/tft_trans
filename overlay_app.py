@@ -23,7 +23,9 @@ AUTO_HIDE_SECONDS = 20  # the overlay also hides when you click the mouse
 REQUEST_TIMEOUT_SECONDS = 15  # give up on one model after this long
 MAX_WAIT_SECONDS = 40  # give up on the whole translation after this long
 GLOSSARY_PATH = "glossary.json"
-DESCRIPTION_IN_PLACE = True  # draw descriptions on top of the original text when possible
+# True: descriptions are always drawn on the game (on top of the original text, or right under
+#       the title if its position is unknown). False: descriptions always go to the side panel.
+DESCRIPTION_IN_PLACE = True
 PANEL_SIDE = "right"  # where the description panel appears: "left" or "right"
 PANEL_WIDTH = 380
 
@@ -309,11 +311,25 @@ def has_valid_box(entry, key):
     return isinstance(box, list) and len(box) == 4
 
 
+# Draw a description right under its title, when the AI did not give the description's position
+def draw_description_under_title(entry, monitor):
+    x, y, width, height = box_to_pixels(entry["box_2d"], monitor)
+    width = min(max(width * 3, 320), monitor["width"] - x - 10)
+    label = tk.Label(root, text=entry["description"], bg=LABEL_BACKGROUND, fg=LABEL_TEXT,
+                     font=("Segoe UI", -14), anchor="nw", justify="left",
+                     padx=4, pady=2, wraplength=width)
+    label.place(x=x - 4, y=y + height + 4, width=width + 8)
+
+
 # Draw descriptions directly on top of the original description text,
 # shrinking the font until the text fits the original box
 def draw_descriptions_in_place(translations, monitor):
     for entry in translations:
-        if not entry["description"] or not has_valid_box(entry, "description_box_2d"):
+        if not entry["description"]:
+            continue
+        if not has_valid_box(entry, "description_box_2d"):
+            if has_valid_box(entry, "box_2d"):
+                draw_description_under_title(entry, monitor)
             continue
         x, y, width, height = box_to_pixels(entry["description_box_2d"], monitor)
         width = max(width, 120)
@@ -335,8 +351,8 @@ def draw_description_panel(translations, monitor):
     for entry in translations:
         if not entry["description"]:
             continue
-        if DESCRIPTION_IN_PLACE and has_valid_box(entry, "description_box_2d"):
-            continue  # already drawn on top of the original text
+        if DESCRIPTION_IN_PLACE and (has_valid_box(entry, "description_box_2d") or has_valid_box(entry, "box_2d")):
+            continue  # already drawn on the game
         entries.append(entry)
     if len(entries) == 0:
         return
