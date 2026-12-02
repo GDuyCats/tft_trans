@@ -66,16 +66,19 @@ Developer settings (models, timeouts) are at the top of `overlay_app.py`.
 
 `evaluate.py` measures how well the app translates augment names, using screenshots with known answers (`eval/cases.json`) and the official names as ground truth.
 
-| Version | Name accuracy | Average latency |
+| Version | Test set | Name accuracy |
 |---|---|---|
-| AI writes the English names itself | 60% (3/5) | 4.51s |
-| AI reads the text, names come from official game data | **100% (5/5)** | 3.24s |
+| AI writes the English names itself | 2 screenshots, 5 names | 60% (3/5) |
+| AI reads the text, names come from official game data | 2 screenshots, 5 names | **100% (5/5)** |
+| Same, with a new screenshot added | 3 screenshots, 7 names | **100% (7/7)** |
+
+Average latency per screenshot is about 3–8 seconds, depending mostly on how busy the Gemini API is.
 
 The evaluation showed that the AI read the Japanese text correctly but **invented plausible but wrong English names** (e.g. "Crafty" instead of the official "Crafted Crafting", "Gambler" instead of "High Roller"). Grounding the names in official game data fixed this.
 
 Notes:
-- The test set is still small (2 screenshots, 5 names) and is being extended.
-- The latency difference comes from API response times, not from the name lookup.
+- The test set is still small and is being extended with screenshots from real games.
+- Names that are not in the official game data (special game modes) are left out of the expected answers instead of being guessed.
 
 To run it:
 ```

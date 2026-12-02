@@ -3,12 +3,28 @@
     "image": "eval/images/augments_expedition-crafted-bitemarks.png",
     "mode": "tooltip",
     "note": "Augment selection: Expedition, Crafted Crafting, Bite Marks",
-    "expected_names": ["Expedition", "Crafted Crafting", "Bite Marks"]
+    "expected_names": [
+      "Expedition",
+      "Crafted Crafting",
+      "Bite Marks"
+    ]
   },
   {
     "image": "eval/images/augments_bonusgift-smallsquad-gambler.png",
     "mode": "tooltip",
     "note": "Augment selection: Bonus Gifts, Small Squad (not in game data, left out), High Roller",
-    "expected_names": ["Bonus Gifts", "High Roller"]
+    "expected_names": [
+      "Bonus Gifts",
+      "High Roller"
+    ]
+  },
+  {
+    "image": "eval/images/augments_heartofsteel-championdrop-soloplate.png",
+    "mode": "tooltip",
+    "note": "Augment selection: Heart of Steel, チャンピオン投下 (not in game data, left out), Solo Plate",
+    "expected_names": [
+      "Heart of Steel",
+      "Solo Plate"
+    ]
   }
 ]
