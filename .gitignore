@@ -2,5 +2,6 @@
 __pycache__/
 .env
 cache.json
-# Local screenshots (the demo image lives in docs/)
+settings.json
+# Local screenshots (the demo images live in docs/)
 /*.png

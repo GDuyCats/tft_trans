@@ -21,6 +21,7 @@ Press a key while playing, and the translation is drawn **directly on top of the
 - **Automatic model fallback** – if a Gemini model is overloaded (HTTP 503) or times out, the next model in the list is used.
 - **Never gets stuck** – per-request timeouts, a global time limit, and cancel by clicking or pressing a key again. Late answers from cancelled requests are ignored.
 - **Auto-hide** – the overlay disappears when you click, or after a few seconds, so old translations never stay on screen.
+- **Settings window with key rebinding** – press a key to bind it; duplicate keys are rejected and keys used by TFT trigger a warning.
 
 ## How it works
 
@@ -51,10 +52,13 @@ Press a key while playing, and the translation is drawn **directly on top of the
 |---|---|
 | `F7` | Translate the open tooltip or choice cards |
 | `F8` | Translate the whole screen |
+| `F9` | Open the settings window |
 | Mouse click | Hide the overlay (or cancel a running translation) |
 | `F10` | Quit |
 
-Settings (language, models, timeouts, panel position…) are at the top of `overlay_app.py`.
+Press `F9` to open the **settings window**: rebind every key (with a warning when a key is already used by TFT), change the language, auto-hide time and where descriptions are shown. Settings are saved to `settings.json` and applied immediately, no restart needed.
+
+Developer settings (models, timeouts) are at the top of `overlay_app.py`.
 
 ## Glossary
 
@@ -75,5 +79,7 @@ Add game-specific terms to `glossary.json`:
 ## Project files
 
 - `overlay_app.py` – the main app (overlay version)
+- `settings.py` – default settings, loading/saving `settings.json`, key name conversion
+- `settings_window.py` – the settings window (key rebinding and options)
 - `app.py` – earlier version that prints translations in the terminal
 - `translate_image.py` – first prototype that translates a saved screenshot

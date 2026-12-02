@@ -12,21 +12,19 @@ from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 
-# Settings
-LANGUAGE = "vi"  # "vi" for Vietnamese, "en" for English
+from settings import KEY_ACTIONS, load_settings, save_settings
+from settings_window import SettingsWindow
+
+# User settings (keys, language, ...) live in settings.json and can be changed
+# in the settings window, so they are not written here
+settings = load_settings()
+
+# Developer settings
 # Models to try in order: if one is overloaded (error 503), the next one is used
 MODELS = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.1-flash-lite"]
-TOOLTIP_KEY = "f7"  # translate only the open tooltip (fast)
-SCREEN_KEY = "f8"  # translate the whole screen
-QUIT_KEY = "f10"
-AUTO_HIDE_SECONDS = 20  # the overlay also hides when you click the mouse
 REQUEST_TIMEOUT_SECONDS = 15  # give up on one model after this long
 MAX_WAIT_SECONDS = 40  # give up on the whole translation after this long
 GLOSSARY_PATH = "glossary.json"
-# True: descriptions are always drawn on the game (on top of the original text, or right under
-#       the title if its position is unknown). False: descriptions always go to the side panel.
-DESCRIPTION_IN_PLACE = True
-PANEL_SIDE = "right"  # where the description panel appears: "left" or "right"
 PANEL_WIDTH = 380
 
 LANGUAGE_NAMES = {"vi": "Vietnamese", "en": "English"}
@@ -199,7 +197,7 @@ def translation_worker(mode, my_request_id):
         image_bytes, monitor = capture_screen()
         status = "Translating tooltip..." if mode == "tooltip" else "Translating screen..."
         events.put(("status", my_request_id, status))
-        translations = translate_image(image_bytes, mode, LANGUAGE)
+        translations = translate_image(image_bytes, mode, settings["language"])
         events.put(("result", my_request_id, translations, monitor))
     except Exception as error:
         events.put(("error", my_request_id, str(error)))
@@ -251,7 +249,7 @@ def hide_overlay():
     overlay_id += 1  # cancels any auto-hide timer that is still waiting
 
 
-# Hide the overlay after AUTO_HIDE_SECONDS, unless something newer was shown in the meantime
+# Hide the overlay after the auto-hide time, unless something newer was shown in the meantime
 def schedule_auto_hide():
     expected_id = overlay_id
 
@@ -259,7 +257,7 @@ def schedule_auto_hide():
         if overlay_id == expected_id and is_visible and not is_busy:
             hide_overlay()
 
-    root.after(AUTO_HIDE_SECONDS * 1000, auto_hide)
+    root.after(settings["auto_hide_seconds"] * 1000, auto_hide)
 
 
 # Show a small message at the top of the screen (e.g. "Translating...")
@@ -351,7 +349,7 @@ def draw_description_panel(translations, monitor):
     for entry in translations:
         if not entry["description"]:
             continue
-        if DESCRIPTION_IN_PLACE and (has_valid_box(entry, "description_box_2d") or has_valid_box(entry, "box_2d")):
+        if settings["description_in_place"] and (has_valid_box(entry, "description_box_2d") or has_valid_box(entry, "box_2d")):
             continue  # already drawn on the game
         entries.append(entry)
     if len(entries) == 0:
@@ -368,7 +366,7 @@ def draw_description_panel(translations, monitor):
                                wraplength=PANEL_WIDTH - 20)
         description.pack(fill="x", pady=(0, 8))
 
-    if PANEL_SIDE == "left":
+    if settings["panel_side"] == "left":
         x = 10
     else:
         x = monitor["width"] - PANEL_WIDTH - 10
@@ -382,7 +380,7 @@ def show_results(translations, monitor):
         root.after(2000, hide_overlay)
         return
     draw_name_labels(translations, monitor)
-    if DESCRIPTION_IN_PLACE:
+    if settings["description_in_place"]:
         draw_descriptions_in_place(translations, monitor)
     draw_description_panel(translations, monitor)
     show_overlay(monitor)
@@ -438,6 +436,81 @@ def on_quit_key():
     events.put(("quit",))
 
 
+def on_settings_key():
+    events.put(("open_settings",))
+
+
+# The hotkeys we added, so we can remove exactly these later.
+# (keyboard.unhook_all_hotkeys() has a bug in the keyboard library, so we do not use it.)
+registered_hotkeys = []
+
+
+def unregister_hotkeys():
+    for hotkey in registered_hotkeys:
+        try:
+            keyboard.remove_hotkey(hotkey)
+        except (KeyError, ValueError):
+            pass  # already removed
+    registered_hotkeys.clear()
+
+
+# (Re)connect every key from the settings to its action
+def register_hotkeys():
+    unregister_hotkeys()
+    actions = {
+        "tooltip_key": on_tooltip_key,
+        "screen_key": on_screen_key,
+        "settings_key": on_settings_key,
+        "quit_key": on_quit_key,
+    }
+    for setting_name, action in actions.items():
+        try:
+            registered_hotkeys.append(keyboard.add_hotkey(settings[setting_name], action))
+        except ValueError:
+            print(f"Unknown key '{settings[setting_name]}' for {setting_name}, check settings.json")
+
+
+def print_key_help():
+    print("-" * 50)
+    for setting_name, label in KEY_ACTIONS.items():
+        print(f"{settings[setting_name].upper():>10}: {label}")
+    print(f"Click anywhere or wait {settings['auto_hide_seconds']}s to hide the translation")
+    print("-" * 50)
+
+
+# ---------- Settings window ----------
+
+settings_window = None  # the open settings window, or None
+
+
+def open_settings():
+    global settings_window
+    if settings_window is not None:
+        settings_window.lift()
+        return
+    if is_busy:
+        cancel_translation()
+    hide_overlay()
+    unregister_hotkeys()  # so pressing a key to bind it does not start a translation
+    settings_window = SettingsWindow(root, settings, on_settings_saved, on_settings_closed)
+
+
+def on_settings_saved(new_settings):
+    global settings, settings_window
+    settings = new_settings
+    save_settings(settings)
+    settings_window = None
+    register_hotkeys()
+    print("Settings saved.")
+    print_key_help()
+
+
+def on_settings_closed():
+    global settings_window
+    settings_window = None
+    register_hotkeys()
+
+
 # Runs on the main thread every 100 ms and reacts to the messages
 def handle_events():
     global is_busy
@@ -457,6 +530,9 @@ def handle_events():
                 print("Translation cancelled.")
             elif is_visible:
                 hide_overlay()
+
+        elif kind == "open_settings":
+            open_settings()
 
         elif kind == "quit":
             root.destroy()
@@ -483,15 +559,12 @@ def handle_events():
     root.after(100, handle_events)
 
 
-keyboard.add_hotkey(TOOLTIP_KEY, on_tooltip_key)
-keyboard.add_hotkey(SCREEN_KEY, on_screen_key)
-keyboard.add_hotkey(QUIT_KEY, on_quit_key)
+register_hotkeys()
 mouse.on_click(on_mouse_click)
 mouse.on_right_click(on_mouse_click)
 
 print("TFT Translator (overlay) is running.")
-print(f"{TOOLTIP_KEY.upper()}: translate the open tooltip | {SCREEN_KEY.upper()}: translate the whole screen")
-print(f"Click anywhere or wait {AUTO_HIDE_SECONDS}s to hide | {QUIT_KEY.upper()}: quit")
+print_key_help()
 
 root.after(100, handle_events)
 root.mainloop()

@@ -46,6 +46,7 @@ Vào **Settings → Video/Graphics** của game, đổi chế độ màn hình s
 |---|---|
 | **F7** | Dịch **tooltip đang mở** hoặc **các thẻ đang chọn** (ví dụ 3 lõi). Nhanh, dùng nhiều nhất khi đang đánh. |
 | **F8** | Dịch **cả màn hình**: cửa hàng tướng, tộc hệ, menu, nút bấm. |
+| **F9** | Mở **cửa sổ cài đặt** (đổi phím, ngôn ngữ…). |
 | **Click chuột** | Ẩn bản dịch. Nếu đang hiện "Translating..." thì click sẽ **hủy** lần dịch đó. |
 | Chờ **20 giây** | Bản dịch tự ẩn. |
 | **F10** | Tắt app. |
@@ -57,24 +58,29 @@ Vào **Settings → Video/Graphics** của game, đổi chế độ màn hình s
 
 ---
 
-## 4. Tùy chỉnh
+## 4. Tùy chỉnh (cửa sổ cài đặt)
 
-Mở `overlay_app.py` bằng Notepad hoặc VS Code. Các cài đặt nằm ở **đầu file**:
+Bấm **F9** để mở cửa sổ cài đặt. Không cần sửa code.
+
+**Đổi phím:**
+1. Bấm vào nút có tên phím hiện tại (ví dụ **F7**). Nút sẽ đổi thành **"Press a key..."**.
+2. Bấm phím bạn muốn dùng. Hỗ trợ **F1–F12**, chữ cái, chữ số, **Page Up/Down, Home, End, Insert, Delete**.
+3. Bấm **Esc** nếu muốn hủy.
+
+> ⚠️ App **không chặn** phím khỏi game. Nếu chọn phím TFT đang dùng (**D** đổi tướng, **F** mua XP, **E** bán tướng, **W** di chuyển tướng), cửa sổ sẽ cảnh báo: bấm phím đó sẽ vừa làm việc trong game vừa dịch. Hai chức năng không được dùng chung một phím.
+
+**Các cài đặt khác:**
 
 | Cài đặt | Ý nghĩa |
 |---|---|
-| `LANGUAGE = "vi"` | Ngôn ngữ dịch: `"vi"` (tiếng Việt) hoặc `"en"` (tiếng Anh) |
-| `TOOLTIP_KEY = "f7"` / `SCREEN_KEY = "f8"` | Đổi phím tắt |
-| `AUTO_HIDE_SECONDS = 20` | Số giây trước khi bản dịch tự ẩn |
-| `DESCRIPTION_IN_PLACE = True` | `True`: mô tả hiện ngay trên tooltip. `False`: mô tả luôn nằm trong khung bên cạnh |
-| `PANEL_SIDE = "right"` | Khung mô tả nằm bên `"right"` (phải) hay `"left"` (trái) |
-| `MODELS = [...]` | Danh sách model Gemini, thử lần lượt nếu model trước bị quá tải |
+| **Language** | Ngôn ngữ dịch: Vietnamese hoặc English |
+| **Auto-hide after (seconds)** | Số giây trước khi bản dịch tự ẩn (5–120) |
+| **Show descriptions on the game** | Bật: mô tả hiện ngay trên tooltip. Tắt: mô tả luôn nằm trong khung bên cạnh |
+| **Side panel position** | Khung mô tả nằm bên phải (Right) hay bên trái (Left) |
 
-Sửa xong thì **lưu file**, tắt app (F10) rồi bấm đúp `run.bat` chạy lại.
+Bấm **Save** là **áp dụng ngay**, không cần tắt app. **Reset to defaults** đưa mọi thứ về mặc định.
 
-> ⚠️ Nếu bạn mở file bằng VS Code, **đừng bấm nút ▶ trong VS Code**. Luôn chạy bằng `run.bat`.
-
----
+Cài đặt được lưu trong file `settings.json`. Nếu lỡ làm hỏng file này, cứ xóa nó đi, app sẽ tự tạo lại file mặc định.
 
 ## 5. Từ điển game (glossary)
 
