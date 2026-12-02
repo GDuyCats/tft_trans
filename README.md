@@ -4,7 +4,11 @@ A Windows overlay that translates the Chinese / Japanese versions of **Teamfight
 
 Press a key while playing, and the translation is drawn **directly on top of the game**, right where the original text is.
 
-![Demo](docs/demo.png)
+![Augment selection translated](docs/image.png)
+
+![Shop and traits translated](docs/image1.png)
+
+📖 **Hướng dẫn sử dụng chi tiết bằng tiếng Việt:** [HUONG_DAN_SU_DUNG.md](HUONG_DAN_SU_DUNG.md)
 
 ## Features
 
