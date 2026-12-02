@@ -20,15 +20,17 @@ Press a key while playing, and the translation is drawn **directly on top of the
 - **Vietnamese or English** output, using the official names from the global version of TFT.
 - **Automatic model fallback** – if a Gemini model is overloaded (HTTP 503) or times out, the next model in the list is used.
 - **Never gets stuck** – per-request timeouts, a global time limit, and cancel by clicking or pressing a key again. Late answers from cancelled requests are ignored.
+- **Official names from game data** – the AI reads the original text, then the name is looked up in the official TFT data (all languages) instead of letting the AI invent it. See [Evaluation](#evaluation).
 - **Auto-hide** – the overlay disappears when you click, or after a few seconds, so old translations never stay on screen.
 - **Settings window with key rebinding** – press a key to bind it; duplicate keys are rejected and keys used by TFT trigger a warning.
 
 ## How it works
 
 1. A global hotkey (`keyboard`) triggers a screenshot of the main monitor (`mss`).
-2. The screenshot and a prompt (rules + glossary) are sent to **Gemini**, which returns structured JSON: the translation **and the position** of each text (`box_2d`, normalized 0–1000).
-3. A transparent, always-on-top, click-through window (`tkinter` + Win32 API) draws each translation at its position, shrinking the font to fit.
-4. The AI call runs in a background thread; the UI thread communicates with it through a queue.
+2. The screenshot and a prompt (rules + glossary) are sent to **Gemini**, which returns structured JSON (enforced with a response schema): the original text, the translation **and the position** of each text (`box_2d`, normalized 0–1000).
+3. The original text is looked up in `game_names.json`, a Japanese → English / Vietnamese table built from the official game data ([CommunityDragon](https://communitydragon.org)). When found, the official names replace the AI's guess.
+4. A transparent, always-on-top, click-through window (`tkinter` + Win32 API) draws each translation at its position, shrinking the font to fit.
+5. The AI call runs in a background thread; the UI thread communicates with it through a queue.
 
 ## Requirements
 
@@ -60,6 +62,27 @@ Press `F9` to open the **settings window**: rebind every key (with a warning whe
 
 Developer settings (models, timeouts) are at the top of `overlay_app.py`.
 
+## Evaluation
+
+`evaluate.py` measures how well the app translates augment names, using screenshots with known answers (`eval/cases.json`) and the official names as ground truth.
+
+| Version | Name accuracy | Average latency |
+|---|---|---|
+| AI writes the English names itself | 60% (3/5) | 4.51s |
+| AI reads the text, names come from official game data | **100% (5/5)** | 3.24s |
+
+The evaluation showed that the AI read the Japanese text correctly but **invented plausible but wrong English names** (e.g. "Crafty" instead of the official "Crafted Crafting", "Gambler" instead of "High Roller"). Grounding the names in official game data fixed this.
+
+Notes:
+- The test set is still small (2 screenshots, 5 names) and is being extended.
+- The latency difference comes from API response times, not from the name lookup.
+
+To run it:
+```
+python build_game_data.py   # download official names, creates game_names.json
+python evaluate.py          # writes eval/results.md
+```
+
 ## Glossary
 
 Add game-specific terms to `glossary.json`:
@@ -81,5 +104,8 @@ Add game-specific terms to `glossary.json`:
 - `overlay_app.py` – the main app (overlay version)
 - `settings.py` – default settings, loading/saving `settings.json`, key name conversion
 - `settings_window.py` – the settings window (key rebinding and options)
+- `translator.py` – prompt, Gemini call with model fallback, official name lookup
+- `build_game_data.py` – builds `game_names.json` from the official game data
+- `evaluate.py` – evaluation script (accuracy and latency)
 - `app.py` – earlier version that prints translations in the terminal
 - `translate_image.py` – first prototype that translates a saved screenshot

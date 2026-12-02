@@ -67,7 +67,7 @@ class SettingsWindow:
         row += 1
 
         self.in_place_var = tk.BooleanVar()
-        tk.Checkbutton(frame, text="Show descriptions on the game (not in the side panel)",
+        tk.Checkbutton(frame, text="Show descriptions under the name (not in the side panel)",
                        variable=self.in_place_var).grid(row=row, column=0, columnspan=2, sticky="w", pady=2)
         row += 1
 

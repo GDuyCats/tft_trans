@@ -3,5 +3,6 @@ __pycache__/
 .env
 cache.json
 settings.json
+game_names.json
 # Local screenshots (the demo images live in docs/)
 /*.png

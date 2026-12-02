@@ -1,5 +1,4 @@
 import ctypes
-import json
 import queue
 import threading
 import tkinter as tk
@@ -8,26 +7,18 @@ import keyboard
 import mouse
 import mss
 import mss.tools
-from dotenv import load_dotenv
-from google import genai
-from google.genai import types
 
 from settings import KEY_ACTIONS, load_settings, save_settings
 from settings_window import SettingsWindow
+from translator import translate_image
 
 # User settings (keys, language, ...) live in settings.json and can be changed
 # in the settings window, so they are not written here
 settings = load_settings()
 
-# Developer settings
-# Models to try in order: if one is overloaded (error 503), the next one is used
-MODELS = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.1-flash-lite"]
-REQUEST_TIMEOUT_SECONDS = 15  # give up on one model after this long
+# Developer settings (AI models and timeouts are in translator.py)
 MAX_WAIT_SECONDS = 40  # give up on the whole translation after this long
-GLOSSARY_PATH = "glossary.json"
 PANEL_WIDTH = 380
-
-LANGUAGE_NAMES = {"vi": "Vietnamese", "en": "English"}
 
 # Colors of the overlay
 TRANSPARENT_COLOR = "#ff00ff"  # this exact color becomes invisible on screen
@@ -41,99 +32,12 @@ try:
 except (AttributeError, OSError):
     pass
 
-load_dotenv()
-
-
-# Create the Gemini client with a time limit, and without the library's own long retries
-# (we already switch to another model ourselves when one is busy)
-def create_client():
-    timeout_ms = REQUEST_TIMEOUT_SECONDS * 1000
-    try:
-        options = types.HttpOptions(timeout=timeout_ms, retry_options=types.HttpRetryOptions(attempts=1))
-    except (AttributeError, TypeError, ValueError):
-        options = types.HttpOptions(timeout=timeout_ms)  # older library versions
-    return genai.Client(http_options=options)
-
-
-client = create_client()
-
 # Messages from the keyboard, the mouse and the worker thread to the window (the main thread)
 events = queue.Queue()
 is_busy = False
 is_visible = False
 overlay_id = 0  # changes every time the overlay is shown or hidden, used by the auto-hide timer
 request_id = 0  # changes for every translation; late answers from old requests are ignored
-
-
-# ---------- Glossary and prompt ----------
-
-# Load the game glossary from glossary.json
-def load_glossary():
-    with open(GLOSSARY_PATH, "r", encoding="utf-8") as file:
-        return json.load(file)
-
-
-# Turn the glossary into lines like "- 羁绊 -> Tộc/Hệ" for the chosen language
-def glossary_to_text(glossary, language):
-    lines = []
-    for original, translations in glossary.items():
-        lines.append(f"- {original} -> {translations[language]}")
-    return "\n".join(lines)
-
-
-# What the AI should translate: only the open tooltip, or everything on the screen
-def build_task(mode):
-    if mode == "tooltip":
-        return """
-Translate ONLY what the player is currently reading:
-- an open tooltip or info panel (it usually appears near the mouse cursor), or
-- a selection screen with several choice cards (for example 3 augments to choose from):
-  in that case translate EVERY card, one element per card.
-Ignore everything else on the screen (shop, board, menus, buttons).
-Return an empty list if there is no tooltip and no selection screen.
-"""
-    return """
-Find every piece of Chinese or Japanese text on the screen and translate it:
-game content (augments, items, champions, traits) and interface text
-(menus, buttons, tabs, missions, rewards, notifications).
-"""
-
-
-# Build the instructions for the AI, based on the mode, the language and the glossary
-def build_prompt(mode, language, glossary):
-    target = LANGUAGE_NAMES[language]
-    return f"""
-This is a screenshot from a Chinese or Japanese version of Teamfight Tactics (TFT).
-{build_task(mode)}
-Return a JSON list. Each element must have exactly these keys:
-- "type": one of "augment", "item", "champion", "trait", "interface", "other"
-- "original": the name exactly as written in the image (Chinese or Japanese)
-- "english_name": the official name used in the global (English) version of TFT
-- "translated_name": the name in {target}
-- "description": the full description translated into {target}, or "" if there is none
-- "box_2d": the position of the original name in the image as [ymin, xmin, ymax, xmax],
-  with values normalized from 0 to 1000
-- "description_box_2d": the position of the original description text in the same format,
-  or null if there is no description
-
-Game glossary (these terms have a special meaning in the game).
-Whenever one of these terms appears, you MUST translate it exactly as listed:
-{glossary_to_text(glossary, language)}
-
-Rules:
-- Use the official global TFT names whenever they exist, do not invent new names.
-- Keep numbers and stats exactly as shown in the image.
-- For interface text, translate the meaning naturally (e.g. a button that starts a match).
-- Ignore player names, chat messages and pure numbers or timers.
-- Keep "translated_name" short, it is drawn on top of the original text.
-- "description" must ONLY translate description text that is actually visible in this
-  screenshot. Never write a description from your own knowledge of the game.
-  If no description text is visible for an entry, use "".
-- When a tooltip, info panel or choice card is visible, create ONE entry for its title
-  (with the box_2d of the title) and put the translation of its whole body in "description".
-  Do not create separate entries for words inside the body.
-- Make each box_2d cover the whole original text, so the translation can hide it completely.
-"""
 
 
 # ---------- Screenshot and AI ----------
@@ -151,33 +55,6 @@ def get_monitor():
         return screen.monitors[1]
 
 
-# Send the screenshot to Gemini and return the list of translations
-def translate_image(image_bytes, mode, language):
-    glossary = load_glossary()  # reloaded every time, so glossary edits apply right away
-    image_part = types.Part.from_bytes(data=image_bytes, mime_type="image/png")
-    prompt = build_prompt(mode, language, glossary)
-
-    last_error = None
-    for model in MODELS:
-        try:
-            response = client.models.generate_content(
-                model=model,
-                contents=[image_part, prompt],
-                config=types.GenerateContentConfig(
-                    response_mime_type="application/json",
-                    temperature=0,
-                ),
-            )
-            print(f"Translated with {model}")
-            return json.loads(response.text)
-        except Exception as error:  # busy (503), timeout, network problem...
-            print(f"{model} failed ({type(error).__name__}), trying the next model...")
-            last_error = error
-
-    # Every model failed, so report the last error
-    raise last_error
-
-
 # Print the translations in the terminal too (useful for checking)
 def print_translations(translations):
     print("=" * 50)
@@ -187,6 +64,7 @@ def print_translations(translations):
     for entry in translations:
         print(f"[{entry['type']}] {entry['translated_name']} ({entry['english_name']})")
         print(f"   Original: {entry['original']}")
+        print(f"   Name box: {entry.get('box_2d')} | Description box: {entry.get('description_box_2d')}")
         if entry["description"]:
             print(f"   {entry['description']}")
 
@@ -197,7 +75,8 @@ def translation_worker(mode, my_request_id):
         image_bytes, monitor = capture_screen()
         status = "Translating tooltip..." if mode == "tooltip" else "Translating screen..."
         events.put(("status", my_request_id, status))
-        translations = translate_image(image_bytes, mode, settings["language"])
+        translations, model = translate_image(image_bytes, mode, settings["language"])
+        print(f"Translated with {model}")
         events.put(("result", my_request_id, translations, monitor))
     except Exception as error:
         events.put(("error", my_request_id, str(error)))
@@ -272,14 +151,9 @@ def show_status(text, monitor):
 # Draw each translated name on top of its original text
 def draw_name_labels(translations, monitor):
     for entry in translations:
-        box = entry.get("box_2d")
-        if not box or len(box) != 4:
+        if not has_valid_box(entry, "box_2d"):
             continue
-        ymin, xmin, ymax, xmax = box
-        x = int(xmin / 1000 * monitor["width"])
-        y = int(ymin / 1000 * monitor["height"])
-        box_width = int((xmax - xmin) / 1000 * monitor["width"])
-        box_height = int((ymax - ymin) / 1000 * monitor["height"])
+        x, y, box_width, box_height = box_to_pixels(entry["box_2d"], monitor)
         font_size = max(12, min(28, int(box_height * 0.7)))
 
         label = tk.Label(root, text=entry["translated_name"], bg=LABEL_BACKGROUND, fg=LABEL_TEXT,
@@ -289,14 +163,14 @@ def draw_name_labels(translations, monitor):
         # Make the label at least as big as the original text (plus a small margin),
         # so no original characters peek out from behind it
         label.update_idletasks()
-        width = max(box_width + 8, label.winfo_reqwidth())
-        height = max(box_height + 4, label.winfo_reqheight())
-        label.place(x=x - 4, y=y - 2, width=width, height=height)
+        width = max(box_width + 16, label.winfo_reqwidth())
+        height = max(box_height + 6, label.winfo_reqheight())
+        label.place(x=x - 8, y=y - 3, width=width, height=height)
 
 
 # Turn a [ymin, xmin, ymax, xmax] box (0-1000) into pixels: x, y, width, height
 def box_to_pixels(box, monitor):
-    ymin, xmin, ymax, xmax = box
+    ymin, xmin, ymax, xmax = parse_box(box)
     x = int(xmin / 1000 * monitor["width"])
     y = int(ymin / 1000 * monitor["height"])
     width = int((xmax - xmin) / 1000 * monitor["width"])
@@ -304,53 +178,62 @@ def box_to_pixels(box, monitor):
     return x, y, width, height
 
 
+# Read a box from the AI's answer as [ymin, xmin, ymax, xmax], or None if it is unusable.
+# Accepts a list of 4 numbers (also inside another list) or a dict with ymin/xmin/ymax/xmax.
+def parse_box(value):
+    if isinstance(value, dict):
+        value = [value.get("ymin"), value.get("xmin"), value.get("ymax"), value.get("xmax")]
+    if isinstance(value, list) and len(value) == 1 and isinstance(value[0], list):
+        value = value[0]
+    if not isinstance(value, list) or len(value) != 4:
+        return None
+    try:
+        box = [float(number) for number in value]
+    except (TypeError, ValueError):
+        return None
+    if box[2] <= box[0] or box[3] <= box[1]:
+        return None  # empty or upside-down box
+    return box
+
+
 def has_valid_box(entry, key):
-    box = entry.get(key)
-    return isinstance(box, list) and len(box) == 4
+    return parse_box(entry.get(key)) is not None
 
 
-# Draw a description right under its title, when the AI did not give the description's position
-def draw_description_under_title(entry, monitor):
-    x, y, width, height = box_to_pixels(entry["box_2d"], monitor)
-    width = min(max(width * 3, 320), monitor["width"] - x - 10)
-    label = tk.Label(root, text=entry["description"], bg=LABEL_BACKGROUND, fg=LABEL_TEXT,
-                     font=("Segoe UI", -14), anchor="nw", justify="left",
-                     padx=4, pady=2, wraplength=width)
-    label.place(x=x - 4, y=y + height + 4, width=width + 8)
-
-
-# Draw descriptions directly on top of the original description text,
-# shrinking the font until the text fits the original box
-def draw_descriptions_in_place(translations, monitor):
+# Draw every description right under its name, so it always appears in the same place.
+# If the AI knows where the original description is, the text lines up with that column;
+# otherwise its width is based on the name's width.
+def draw_descriptions_under_names(translations, monitor):
     for entry in translations:
-        if not entry["description"]:
-            continue
-        if not has_valid_box(entry, "description_box_2d"):
-            if has_valid_box(entry, "box_2d"):
-                draw_description_under_title(entry, monitor)
-            continue
-        x, y, width, height = box_to_pixels(entry["description_box_2d"], monitor)
-        width = max(width, 120)
+        if not entry["description"] or not has_valid_box(entry, "box_2d"):
+            continue  # no name position: this description goes to the side panel instead
+        x, y, width, height = box_to_pixels(entry["box_2d"], monitor)
+        top = y + height + 4
+        bottom = top  # how far down the label must reach to hide the original text
+        if has_valid_box(entry, "description_box_2d"):
+            x, desc_y, width, desc_height = box_to_pixels(entry["description_box_2d"], monitor)
+            bottom = desc_y + desc_height + 4
+        else:
+            width = width * 2
+        width = min(max(width, 220), monitor["width"] - x - 10)
 
         label = tk.Label(root, text=entry["description"], bg=LABEL_BACKGROUND, fg=LABEL_TEXT,
-                         anchor="nw", justify="left", padx=4, pady=2, wraplength=width)
-        for font_size in range(16, 9, -1):
-            label.config(font=("Segoe UI", -font_size))
-            label.update_idletasks()
-            if label.winfo_reqheight() <= height + 10:
-                break
-        label.place(x=x - 4, y=y - 2, width=width + 8, height=max(height + 4, label.winfo_reqheight()))
+                         font=("Segoe UI", -14), anchor="nw", justify="left",
+                         padx=4, pady=2, wraplength=width)
+        label.update_idletasks()
+        label_height = max(label.winfo_reqheight(), bottom - top)
+        label.place(x=x - 6, y=top, width=width + 12, height=label_height)
 
 
 # Draw long descriptions in a panel at the side of the screen
-# (only the ones that could not be drawn in place)
+# (all of them, or only the ones without a name position)
 def draw_description_panel(translations, monitor):
     entries = []
     for entry in translations:
         if not entry["description"]:
             continue
-        if settings["description_in_place"] and (has_valid_box(entry, "description_box_2d") or has_valid_box(entry, "box_2d")):
-            continue  # already drawn on the game
+        if settings["description_in_place"] and has_valid_box(entry, "box_2d"):
+            continue  # already drawn under its name
         entries.append(entry)
     if len(entries) == 0:
         return
@@ -381,7 +264,7 @@ def show_results(translations, monitor):
         return
     draw_name_labels(translations, monitor)
     if settings["description_in_place"]:
-        draw_descriptions_in_place(translations, monitor)
+        draw_descriptions_under_names(translations, monitor)
     draw_description_panel(translations, monitor)
     show_overlay(monitor)
     schedule_auto_hide()
