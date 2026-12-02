@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+.env
+cache.json
+# Local screenshots (the demo image lives in docs/)
+/*.png
