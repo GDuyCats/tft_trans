@@ -2,15 +2,18 @@ import ctypes
 import queue
 import threading
 import tkinter as tk
+import webbrowser
 
 import keyboard
 import mouse
 import mss
 import mss.tools
 
+import translator
+from control_panel import ControlPanel
 from settings import KEY_ACTIONS, load_settings, save_settings
-from settings_window import SettingsWindow
 from translator import translate_image
+from tray_icon import TrayIcon
 
 # User settings (keys, language, ...) live in settings.json and can be changed
 # in the settings window, so they are not written here
@@ -19,6 +22,7 @@ settings = load_settings()
 # Developer settings (AI models and timeouts are in translator.py)
 MAX_WAIT_SECONDS = 40  # give up on the whole translation after this long
 PANEL_WIDTH = 380
+GUIDE_URL = "https://github.com/GDuyCats/tft_trans/blob/HEAD/HUONG_DAN_SU_DUNG.md"
 
 # Colors of the overlay
 TRANSPARENT_COLOR = "#ff00ff"  # this exact color becomes invisible on screen
@@ -73,8 +77,7 @@ def print_translations(translations):
 def translation_worker(mode, my_request_id):
     try:
         image_bytes, monitor = capture_screen()
-        status = "Translating tooltip..." if mode == "tooltip" else "Translating screen..."
-        events.put(("status", my_request_id, status))
+        events.put(("status", my_request_id, "Translating..."))
         translations, model = translate_image(image_bytes, mode, settings["language"])
         print(f"Translated with {model}")
         events.put(("result", my_request_id, translations, monitor))
@@ -105,9 +108,12 @@ def make_click_through():
     ctypes.windll.user32.SetWindowLongW(hwnd, GWL_EXSTYLE, new_style)
 
 
+# Remove the translation labels. The control panel is also a child of root, but it is
+# a separate window (Toplevel), so it must be kept.
 def clear_overlay():
     for widget in root.winfo_children():
-        widget.destroy()
+        if not isinstance(widget, tk.Toplevel):
+            widget.destroy()
 
 
 def show_overlay(monitor):
@@ -286,7 +292,8 @@ def start_translation(mode):
         if is_busy and request_id == my_request_id:
             cancel_translation()
             print(f"Gave up after {MAX_WAIT_SECONDS}s, please try again.")
-            show_status("Took too long, press F7/F8 to try again", get_monitor())
+            key = settings["translate_key"].upper()
+            show_status(f"Took too long, press {key} to try again", get_monitor())
             schedule_auto_hide()
 
     root.after(MAX_WAIT_SECONDS * 1000, give_up_if_still_waiting)
@@ -303,12 +310,9 @@ def cancel_translation():
 # ---------- Keys, mouse and event loop ----------
 
 # These run in the keyboard/mouse library's thread, so they only send a message
-def on_tooltip_key():
-    events.put(("translate", "tooltip"))
-
-
-def on_screen_key():
-    events.put(("translate", "screen"))
+# One key for everything: the AI decides between the open tooltip and the whole screen
+def on_translate_key():
+    events.put(("translate", "auto"))
 
 
 def on_mouse_click():
@@ -319,8 +323,8 @@ def on_quit_key():
     events.put(("quit",))
 
 
-def on_settings_key():
-    events.put(("open_settings",))
+def on_panel_key():
+    events.put(("show_panel",))
 
 
 # The hotkeys we added, so we can remove exactly these later.
@@ -341,9 +345,8 @@ def unregister_hotkeys():
 def register_hotkeys():
     unregister_hotkeys()
     actions = {
-        "tooltip_key": on_tooltip_key,
-        "screen_key": on_screen_key,
-        "settings_key": on_settings_key,
+        "translate_key": on_translate_key,
+        "settings_key": on_panel_key,
         "quit_key": on_quit_key,
     }
     for setting_name, action in actions.items():
@@ -361,37 +364,43 @@ def print_key_help():
     print("-" * 50)
 
 
-# ---------- Settings window ----------
-
-settings_window = None  # the open settings window, or None
-
-
-def open_settings():
-    global settings_window
-    if settings_window is not None:
-        settings_window.lift()
-        return
-    if is_busy:
-        cancel_translation()
-    hide_overlay()
-    unregister_hotkeys()  # so pressing a key to bind it does not start a translation
-    settings_window = SettingsWindow(root, settings, on_settings_saved, on_settings_closed)
-
+# ---------- Control panel (settings and tools) ----------
 
 def on_settings_saved(new_settings):
-    global settings, settings_window
+    global settings
     settings = new_settings
     save_settings(settings)
-    settings_window = None
     register_hotkeys()
+    panel.update_hint(settings)
     print("Settings saved.")
     print_key_help()
 
 
-def on_settings_closed():
-    global settings_window
-    settings_window = None
-    register_hotkeys()
+# Called by the Tools tab when a tool has finished
+def on_tool_finished(tool, success):
+    if tool == "build_data" and success:
+        translator.reload_game_names()  # use the new official names without restarting
+        print("Game data updated.")
+
+
+def quit_app():
+    events.put(("quit",))
+
+
+def open_guide():
+    events.put(("open_guide",))
+
+
+tray_hint_shown = False  # the "still running" bubble is shown only the first time
+
+
+# The X button of the control panel: hide it, the app keeps running in the tray
+def hide_panel():
+    global tray_hint_shown
+    panel.hide()
+    if not tray_hint_shown:
+        tray.notify("Still running. Click the TFT icon next to the clock to open it again.")
+        tray_hint_shown = True
 
 
 # Runs on the main thread every 100 ms and reacts to the messages
@@ -402,6 +411,11 @@ def handle_events():
         kind = event[0]
 
         if kind == "translate":
+            # The evaluation also calls Gemini; translating at the same time could hit the rate limit
+            if panel.running_tool() == "eval":
+                show_status("Evaluation is running, please wait", get_monitor())
+                schedule_auto_hide()
+                continue
             # A new key press always wins: cancel any translation that is still running
             if is_busy:
                 cancel_translation()
@@ -414,10 +428,15 @@ def handle_events():
             elif is_visible:
                 hide_overlay()
 
-        elif kind == "open_settings":
-            open_settings()
+        elif kind == "show_panel":
+            panel.show()
+
+        elif kind == "open_guide":
+            webbrowser.open(GUIDE_URL)
 
         elif kind == "quit":
+            panel.stop_tools()
+            tray.stop()
             root.destroy()
             return
 
@@ -442,11 +461,16 @@ def handle_events():
     root.after(100, handle_events)
 
 
+panel = ControlPanel(root, settings, on_settings_saved, unregister_hotkeys, register_hotkeys,
+                     on_tool_finished, hide_panel)
+tray = TrayIcon(on_open=on_panel_key, on_guide=open_guide, on_quit=quit_app)
+tray.start()
+
 register_hotkeys()
 mouse.on_click(on_mouse_click)
 mouse.on_right_click(on_mouse_click)
 
-print("TFT Translator (overlay) is running.")
+print("TFT Translator is running. Use the TFT icon next to the clock to open it or quit.")
 print_key_help()
 
 root.after(100, handle_events)

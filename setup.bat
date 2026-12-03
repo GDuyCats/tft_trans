@@ -6,8 +6,8 @@ if not exist .venv (
 )
 echo.
 echo Installing libraries...
-.venv\Scripts\python.exe -m pip install -r requirements.txt
+.venv\Scripts\python.exe -m pip install -r requirements.txt && copy /y requirements.txt .venv\requirements.installed >nul
 echo.
 .venv\Scripts\python.exe --version
-echo Setup finished. You can close this window.
-pause
+echo Setup finished.
+if not "%1"=="nopause" pause

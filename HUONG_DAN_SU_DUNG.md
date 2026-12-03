@@ -21,8 +21,7 @@ App dịch TFT bản Trung / bản Nhật ngay trên màn hình game. Bấm mộ
 ### 1.3. Cài app
 
 1. Tải code về (nút **Code → Download ZIP** trên GitHub), giải nén ra một thư mục, ví dụ `D:\TFT TRANS`.
-2. **Bấm đúp `setup.bat`**. Chờ đến khi thấy chữ `Setup finished`.
-3. Trong thư mục đó, tạo file tên **`.env`** (có dấu chấm ở đầu) với nội dung:
+2. Trong thư mục đó, tạo file tên **`.env`** (có dấu chấm ở đầu) với nội dung:
    ```
    GEMINI_API_KEY=key_cua_ban
    ```
@@ -40,27 +39,35 @@ Vào **Settings → Video/Graphics** của game, đổi chế độ màn hình s
 
 ## 3. Chạy app
 
-**Bấm đúp `run.bat`.** Một cửa sổ đen hiện ra, đó là app. Cứ để nó chạy, chuyển sang game.
+**Bấm đúp `run.bat`.** Lần đầu app sẽ tự cài thư viện (chờ một lúc). Sau đó hiện ra:
+- một **cửa sổ đen**: nơi app ghi lại những gì nó làm, cứ để đó;
+- cửa sổ **TFT Translator** (bảng điều khiển): dòng chữ xanh trên cùng nhắc các phím đang dùng.
+- một **icon "TFT" màu xanh** ở góc phải dưới màn hình, cạnh đồng hồ (nếu không thấy, bấm mũi tên **^** cạnh đồng hồ).
+
+Bấm **X** trên bảng điều khiển chỉ **giấu nó đi**, app vẫn chạy. Muốn mở lại: **bấm vào icon TFT**.
+
+Chuyển sang game và dùng các phím dưới đây.
 
 | Phím / thao tác | Tác dụng |
 |---|---|
-| **F7** | Dịch **tooltip đang mở** hoặc **các thẻ đang chọn** (ví dụ 3 lõi). Nhanh, dùng nhiều nhất khi đang đánh. |
-| **F8** | Dịch **cả màn hình**: cửa hàng tướng, tộc hệ, menu, nút bấm. |
-| **F9** | Mở **cửa sổ cài đặt** (đổi phím, ngôn ngữ…). |
+| **F7** | Nếu đang mở **tooltip** hoặc **màn hình chọn thẻ** (ví dụ 3 lõi) thì chỉ dịch cái đó. Nếu không thì dịch **cả màn hình**: cửa hàng tướng, tộc hệ, menu, nút bấm. |
+| **F9** | Đưa **bảng điều khiển** lên trên game. |
 | **Click chuột** | Ẩn bản dịch. Nếu đang hiện "Translating..." thì click sẽ **hủy** lần dịch đó. |
 | Chờ **20 giây** | Bản dịch tự ẩn. |
 | **F10** | Tắt app. |
+| **Icon TFT** cạnh đồng hồ | Bấm chuột trái: mở bảng điều khiển. Chuột phải: menu **Open control panel / User guide** (mở hướng dẫn này) **/ Quit** (tắt app). |
 
 **Mẹo khi dùng:**
 - Rê chuột lên tướng hoặc trang bị cho tooltip hiện ra, **giữ nguyên chuột**, rồi bấm **F7**.
-- Bấm F7/F8 xong thì **đừng click** cho đến khi bản dịch hiện ra, vì click sẽ hủy lần dịch.
-- Màn hình game thay đổi thì bấm F7/F8 lại. Bản dịch là "ảnh chụp" tại lúc bấm, không tự cập nhật.
+- Bấm F7 xong thì **đừng click** cho đến khi bản dịch hiện ra, vì click sẽ hủy lần dịch.
+- Muốn dịch cả màn hình thì dời chuột ra chỗ trống cho tooltip tắt đi, rồi bấm **F7**.
+- Màn hình game thay đổi thì bấm F7 lại. Bản dịch là "ảnh chụp" tại lúc bấm, không tự cập nhật.
 
 ---
 
-## 4. Tùy chỉnh (cửa sổ cài đặt)
+## 4. Tùy chỉnh (tab Settings của bảng điều khiển)
 
-Bấm **F9** để mở cửa sổ cài đặt. Không cần sửa code.
+Bấm **F9** để đưa bảng điều khiển lên, chọn tab **Settings**. Không cần sửa code.
 
 **Đổi phím:**
 1. Bấm vào nút có tên phím hiện tại (ví dụ **F7**). Nút sẽ đổi thành **"Press a key..."**.
@@ -75,10 +82,18 @@ Bấm **F9** để mở cửa sổ cài đặt. Không cần sửa code.
 |---|---|
 | **Language** | Ngôn ngữ dịch: Vietnamese hoặc English |
 | **Auto-hide after (seconds)** | Số giây trước khi bản dịch tự ẩn (5–120) |
-| **Show descriptions on the game** | Bật: mô tả hiện ngay trên tooltip. Tắt: mô tả luôn nằm trong khung bên cạnh |
+| **Show descriptions under the name** | Bật: mô tả hiện ngay trên tooltip. Tắt: mô tả luôn nằm trong khung bên cạnh |
 | **Side panel position** | Khung mô tả nằm bên phải (Right) hay bên trái (Left) |
 
-Bấm **Save** là **áp dụng ngay**, không cần tắt app. **Reset to defaults** đưa mọi thứ về mặc định.
+Bấm **Save** là **áp dụng ngay**, không cần tắt app. **Undo changes** bỏ những thay đổi chưa lưu. **Reset to defaults** đưa mọi thứ về mặc định.
+
+**Tab Tools** (dành cho người phát triển app):
+
+| Nút | Tác dụng |
+|---|---|
+| **Update game data** | Tải tên chính thức mới nhất của game (khi game ra mùa mới). Dùng được ngay, không cần tắt app. |
+| **Run tests** | Chạy unit test. Cuối cùng phải ra `... passed`. |
+| **Run evaluation** | Chấm điểm độ chính xác và tốc độ dịch. Trong lúc chạy, F7 tạm khóa. |
 
 Cài đặt được lưu trong file `settings.json`. Nếu lỡ làm hỏng file này, cứ xóa nó đi, app sẽ tự tạo lại file mặc định.
 
@@ -95,7 +110,7 @@ Một số từ chỉ có nghĩa riêng trong game, dịch thô sẽ sai. Bạn 
 
 - Mỗi dòng gồm: **chữ gốc** (Trung hoặc Nhật), nghĩa **tiếng Việt**, nghĩa **tiếng Anh**.
 - Các dòng cách nhau bằng **dấu phẩy**, riêng **dòng cuối không có dấu phẩy**.
-- Lưu file là có hiệu lực ngay ở lần bấm F7/F8 tiếp theo, **không cần tắt app**.
+- Lưu file là có hiệu lực ngay ở lần bấm F7 tiếp theo, **không cần tắt app**.
 
 Khi chơi thấy từ nào bị dịch sai, thêm từ đó vào đây.
 
@@ -105,13 +120,13 @@ Khi chơi thấy từ nào bị dịch sai, thêm từ đó vào đây.
 
 | Hiện tượng | Cách xử lý |
 |---|---|
-| Bấm F7/F8 mà **không thấy gì trên game** | Đổi game sang **Borderless/Windowed** (mục 2). Nếu vẫn không được, chuột phải `run.bat` → **Run as administrator**. |
+| Bấm F7 mà **không thấy gì trên game** | Đổi game sang **Borderless/Windowed** (mục 2). Nếu vẫn không được, chuột phải `run.bat` → **Run as administrator**. |
 | Cửa sổ đen báo **`503 UNAVAILABLE`** hoặc **`... is busy`** | Máy chủ Google đang quá tải. App tự thử model khác. Nếu tất cả đều bận, chờ 1–2 phút rồi bấm lại. |
-| Hiện **"Took too long"** | Mạng chậm hoặc Google quá tải. Bấm F7/F8 lại. |
+| Hiện **"Took too long"** | Mạng chậm hoặc Google quá tải. Bấm F7 lại. |
 | Hiện **"Error, see the terminal"** | Xem dòng lỗi cuối cùng trong cửa sổ đen. Lỗi có chữ `API key` thì kiểm tra lại file `.env`. |
 | Bản dịch **lệch vị trí một chút** | Bình thường, vì vị trí chữ do AI ước lượng. |
 | Bản dịch **sai nghĩa** một từ | Thêm từ đó vào `glossary.json` (mục 5). |
-| Báo lỗi **`No module named ...`** | Bấm đúp `setup.bat` lại để cài thiếu thư viện. |
+| Báo lỗi **`No module named ...`** | Bấm đúp `setup.bat` để cài lại thư viện. |
 
 ---
 
@@ -119,4 +134,4 @@ Khi chơi thấy từ nào bị dịch sai, thêm từ đó vào đây.
 
 - Key Gemini miễn phí có **giới hạn số lần gọi mỗi phút / mỗi ngày**. Đừng bấm liên tục.
 - App **chỉ chụp màn hình**, không đọc hay can thiệp vào dữ liệu của game.
-- Ảnh chụp màn hình được gửi tới Google Gemini để dịch. Đừng bấm F7/F8 khi màn hình đang hiện thông tin cá nhân.
+- Ảnh chụp màn hình được gửi tới Google Gemini để dịch. Đừng bấm F7 khi màn hình đang hiện thông tin cá nhân.

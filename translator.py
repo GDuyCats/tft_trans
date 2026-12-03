@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import unicodedata
@@ -6,6 +7,7 @@ from typing import Optional
 from dotenv import load_dotenv
 from google import genai
 from google.genai import types
+from PIL import Image
 from pydantic import BaseModel
 
 # Everything about talking to the AI lives here, so both the overlay app
@@ -16,6 +18,10 @@ MODELS = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.1-flash-lite"]
 REQUEST_TIMEOUT_SECONDS = 15  # give up on one model after this long
 GLOSSARY_PATH = "glossary.json"
 GAME_NAMES_PATH = "game_names.json"  # official names, built by build_game_data.py
+# Screenshots are shrunk to this width before sending: smaller images upload and process
+# faster. Set to None to send the original screenshot.
+MAX_IMAGE_WIDTH = 1280
+JPEG_QUALITY = 85
 
 LANGUAGE_NAMES = {"vi": "Vietnamese", "en": "English"}
 
@@ -65,8 +71,22 @@ def glossary_to_text(glossary, language):
     return "\n".join(lines)
 
 
-# What the AI should translate: only the open tooltip, or everything on the screen
+# What the AI should translate:
+# - "auto" (the F7 key): the open tooltip / choice cards if there are any, otherwise everything
+# - "tooltip": only the open tooltip / choice cards
+# - "screen": everything on the screen
 def build_task(mode):
+    if mode == "auto":
+        return """
+First decide what the player is looking at:
+- If an open tooltip or info panel is visible (it usually appears near the mouse cursor),
+  translate ONLY that tooltip and ignore the rest of the screen.
+- If a selection screen with several choice cards is visible (for example 3 augments to
+  choose from), translate EVERY card, one element per card, and ignore the rest of the screen.
+- Otherwise, find every piece of Chinese or Japanese text on the screen and translate it:
+  game content (items, champions, traits) and interface text
+  (menus, buttons, tabs, missions, rewards, notifications).
+"""
     if mode == "tooltip":
         return """
 Translate ONLY what the player is currently reading:
@@ -145,6 +165,12 @@ def load_game_names():
     return _game_names
 
 
+# Forget the loaded names, so the next translation reads the new game_names.json
+def reload_game_names():
+    global _game_names
+    _game_names = None
+
+
 # The AI reads the original text well, but often invents the English name.
 # So when the original text is in the official game data, use the official names instead.
 def apply_official_names(translations, language):
@@ -168,10 +194,26 @@ def guess_mime_type(image_bytes):
     return "image/png"
 
 
+# Make the screenshot smaller (width MAX_IMAGE_WIDTH, JPEG) so it is faster to send and read.
+# Positions (box_2d) are relative (0-1000), so they still match the full-size screen.
+# Returns (image bytes, mime type).
+def shrink_image(image_bytes):
+    if MAX_IMAGE_WIDTH is None:
+        return image_bytes, guess_mime_type(image_bytes)
+    image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+    if image.width > MAX_IMAGE_WIDTH:
+        new_height = round(image.height * MAX_IMAGE_WIDTH / image.width)
+        image = image.resize((MAX_IMAGE_WIDTH, new_height), Image.LANCZOS)
+    output = io.BytesIO()
+    image.save(output, format="JPEG", quality=JPEG_QUALITY)
+    return output.getvalue(), "image/jpeg"
+
+
 # Send a screenshot to Gemini and return (list of translations, name of the model that answered)
 def translate_image(image_bytes, mode, language):
     glossary = load_glossary()  # reloaded every time, so glossary edits apply right away
-    image_part = types.Part.from_bytes(data=image_bytes, mime_type=guess_mime_type(image_bytes))
+    small_bytes, mime_type = shrink_image(image_bytes)
+    image_part = types.Part.from_bytes(data=small_bytes, mime_type=mime_type)
     prompt = build_prompt(mode, language, glossary)
 
     last_error = None

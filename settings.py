@@ -5,9 +5,8 @@ SETTINGS_PATH = "settings.json"
 # Used when settings.json does not exist yet, or when a setting is missing from it
 DEFAULT_SETTINGS = {
     "language": "vi",  # "vi" for Vietnamese, "en" for English
-    "tooltip_key": "f7",  # translate only the open tooltip (fast)
-    "screen_key": "f8",  # translate the whole screen
-    "settings_key": "f9",  # open the settings window
+    "translate_key": "f7",  # translate the open tooltip / choice cards, or else the whole screen
+    "settings_key": "f9",  # bring the control panel to the front
     "quit_key": "f10",
     "auto_hide_seconds": 20,  # the overlay also hides when you click the mouse
     "description_in_place": True,  # False: descriptions always go to the side panel
@@ -16,9 +15,8 @@ DEFAULT_SETTINGS = {
 
 # Actions that use a key, with the label shown in the settings window
 KEY_ACTIONS = {
-    "tooltip_key": "Translate tooltip",
-    "screen_key": "Translate whole screen",
-    "settings_key": "Open settings",
+    "translate_key": "Translate",
+    "settings_key": "Show control panel",
     "quit_key": "Quit app",
 }
 
@@ -38,17 +36,32 @@ SPECIAL_KEY_NAMES = {
 }
 
 
+# Combine the saved settings with the defaults:
+# missing settings get their default value, and settings that no longer exist are dropped.
+# Older versions had two translate keys (tooltip_key and screen_key); the tooltip key is kept.
+def merge_saved_settings(saved):
+    saved = dict(saved)
+    if "translate_key" not in saved and "tooltip_key" in saved:
+        saved["translate_key"] = saved["tooltip_key"]
+    settings = dict(DEFAULT_SETTINGS)
+    for name in DEFAULT_SETTINGS:
+        if name in saved:
+            settings[name] = saved[name]
+    return settings
+
+
 # Read settings.json, filling in any missing setting with its default value
 def load_settings():
-    settings = dict(DEFAULT_SETTINGS)
     try:
         with open(SETTINGS_PATH, "r", encoding="utf-8") as file:
-            settings.update(json.load(file))
+            return merge_saved_settings(json.load(file))
     except FileNotFoundError:
+        settings = dict(DEFAULT_SETTINGS)
         save_settings(settings)  # first run: create the file with the defaults
+        return settings
     except json.JSONDecodeError:
         print("settings.json is broken, using the default settings.")
-    return settings
+        return dict(DEFAULT_SETTINGS)
 
 
 def save_settings(settings):

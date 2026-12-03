@@ -19,24 +19,23 @@ def name_for(options, value):
     return list(options)[0]
 
 
-# A small window where the user changes keys and other settings.
+# The "Settings" tab of the control panel: change keys and other settings.
 # Nothing is saved until the user clicks Save.
-class SettingsWindow:
-    def __init__(self, root, current_settings, on_save, on_close):
+class SettingsTab:
+    def __init__(self, parent, current_settings, on_save, pause_hotkeys, resume_hotkeys):
         self.on_save = on_save  # called with the new settings when the user clicks Save
-        self.on_close = on_close  # called when the window is closed without saving
+        # While the user presses a key to bind it, the app's hotkeys must be off,
+        # otherwise pressing F7 here would also start a translation
+        self.pause_hotkeys = pause_hotkeys
+        self.resume_hotkeys = resume_hotkeys
+        self.saved_settings = dict(current_settings)  # what is in settings.json
         self.settings = dict(current_settings)  # an edited copy
         self.waiting_for_key = None  # the action that is waiting for a key press
 
-        self.window = tk.Toplevel(root)
-        self.window.title("TFT Translator - Settings")
-        self.window.attributes("-topmost", True)  # stay above the game
-        self.window.resizable(False, False)
-        self.window.protocol("WM_DELETE_WINDOW", self.cancel)  # the X button
-        self.window.bind("<KeyPress>", self.on_key_press)
+        self.frame = tk.Frame(parent, padx=16, pady=12)
+        self.frame.winfo_toplevel().bind("<KeyPress>", self.on_key_press, add="+")
 
-        frame = tk.Frame(self.window, padx=16, pady=12)
-        frame.pack()
+        frame = self.frame
         row = 0
 
         # --- Keys ---
@@ -86,11 +85,10 @@ class SettingsWindow:
         buttons = tk.Frame(frame)
         buttons.grid(row=row, column=0, columnspan=2, sticky="e", pady=(12, 0))
         tk.Button(buttons, text="Reset to defaults", command=self.reset_to_defaults).pack(side="left", padx=4)
-        tk.Button(buttons, text="Cancel", width=8, command=self.cancel).pack(side="left", padx=4)
+        tk.Button(buttons, text="Undo changes", command=self.undo_changes).pack(side="left", padx=4)
         tk.Button(buttons, text="Save", width=8, command=self.save).pack(side="left", padx=4)
 
         self.fill_fields()
-        self.window.focus_force()
 
     # Put the values from self.settings into the fields
     def fill_fields(self):
@@ -111,19 +109,26 @@ class SettingsWindow:
         self.message.config(text=text, fg=color)
 
     def start_key_capture(self, action):
+        if self.waiting_for_key is None:
+            self.pause_hotkeys()
         self.waiting_for_key = action
         self.refresh_key_buttons()
         self.show_message("Press the new key now (Esc to cancel).", INFO_COLOR)
-        self.window.focus_force()
+        self.frame.winfo_toplevel().focus_force()
 
-    # Runs for every key pressed while the settings window is focused
+    def stop_key_capture(self):
+        if self.waiting_for_key is not None:
+            self.waiting_for_key = None
+            self.resume_hotkeys()
+        self.refresh_key_buttons()
+
+    # Runs for every key pressed while the control panel is focused
     def on_key_press(self, event):
         if self.waiting_for_key is None:
             return None
 
         if event.keysym == "Escape":
-            self.waiting_for_key = None
-            self.refresh_key_buttons()
+            self.stop_key_capture()
             self.show_message("")
             return "break"
 
@@ -134,8 +139,7 @@ class SettingsWindow:
             return "break"
 
         self.settings[self.waiting_for_key] = key
-        self.waiting_for_key = None
-        self.refresh_key_buttons()
+        self.stop_key_capture()
         if key in GAME_KEYS:
             self.show_message(f"Warning: '{key.upper()}' is also the TFT key for {GAME_KEYS[key]}. "
                               "Pressing it will do both.", WARNING_COLOR)
@@ -144,8 +148,8 @@ class SettingsWindow:
         return "break"  # stop the key from doing anything else (e.g. pressing a button)
 
     def reset_to_defaults(self):
+        self.stop_key_capture()
         self.settings = dict(DEFAULT_SETTINGS)
-        self.waiting_for_key = None
         self.fill_fields()
         self.show_message("Default settings restored. Click Save to keep them.", INFO_COLOR)
 
@@ -163,6 +167,7 @@ class SettingsWindow:
         return None
 
     def save(self):
+        self.stop_key_capture()
         error = self.validate()
         if error:
             self.show_message(error)
@@ -171,14 +176,13 @@ class SettingsWindow:
         self.settings["auto_hide_seconds"] = int(self.auto_hide_var.get())
         self.settings["description_in_place"] = self.in_place_var.get()
         self.settings["panel_side"] = PANEL_OPTIONS[self.panel_var.get()]
-        self.window.destroy()
-        self.on_save(self.settings)
+        self.saved_settings = dict(self.settings)
+        self.on_save(dict(self.settings))
+        self.show_message("Saved. The new settings are used right away.", INFO_COLOR)
 
-    def cancel(self):
-        self.window.destroy()
-        self.on_close()
-
-    def lift(self):
-        self.window.deiconify()
-        self.window.lift()
-        self.window.focus_force()
+    # Throw away the edits that were not saved
+    def undo_changes(self):
+        self.stop_key_capture()
+        self.settings = dict(self.saved_settings)
+        self.fill_fields()
+        self.show_message("Changes undone.", INFO_COLOR)

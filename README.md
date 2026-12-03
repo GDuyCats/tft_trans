@@ -12,9 +12,7 @@ Press a key while playing, and the translation is drawn **directly on top of the
 
 ## Features
 
-- **Two translation modes**
-  - `F7` – translate only the open tooltip or the choice cards (e.g. 3 augments). Fast.
-  - `F8` – translate the whole screen (shop, traits, menus, buttons).
+- **One key for everything** – `F7` translates the open tooltip or the choice cards (e.g. 3 augments) when there are any, otherwise the whole screen (shop, traits, menus, buttons). The AI decides which one.
 - **In-place overlay** – translated names and descriptions are drawn over the original text, the overlay is click-through so the game stays playable.
 - **Game glossary** – terms that only make sense inside the game are defined in `glossary.json` and the AI is forced to use them. Edits apply instantly, no restart needed.
 - **Vietnamese or English** output, using the official names from the global version of TFT.
@@ -22,12 +20,13 @@ Press a key while playing, and the translation is drawn **directly on top of the
 - **Never gets stuck** – per-request timeouts, a global time limit, and cancel by clicking or pressing a key again. Late answers from cancelled requests are ignored.
 - **Official names from game data** – the AI reads the original text, then the name is looked up in the official TFT data (all languages) instead of letting the AI invent it. See [Evaluation](#evaluation).
 - **Auto-hide** – the overlay disappears when you click, or after a few seconds, so old translations never stay on screen.
-- **Settings window with key rebinding** – press a key to bind it; duplicate keys are rejected and keys used by TFT trigger a warning.
+- **Tray icon** – a TFT icon next to the clock: left click opens the control panel, right click shows *Open control panel / User guide / Quit*. Closing the control panel only hides it.
+- **Control panel** – one window with a **Settings** tab (rebind keys by pressing them, duplicate keys are rejected and keys used by TFT trigger a warning) and a **Tools** tab that runs the tests, the evaluation and the game data update and shows their output, no extra terminal needed.
 
 ## How it works
 
 1. A global hotkey (`keyboard`) triggers a screenshot of the main monitor (`mss`).
-2. The screenshot and a prompt (rules + glossary) are sent to **Gemini**, which returns structured JSON (enforced with a response schema): the original text, the translation **and the position** of each text (`box_2d`, normalized 0–1000).
+2. The screenshot is shrunk to 1280 px wide (JPEG) to upload faster, then the screenshot and a prompt (rules + glossary) are sent to **Gemini**, which returns structured JSON (enforced with a response schema): the original text, the translation **and the position** of each text (`box_2d`, normalized 0–1000).
 3. The original text is looked up in `game_names.json`, a Japanese → English / Vietnamese table built from the official game data ([CommunityDragon](https://communitydragon.org)). When found, the official names replace the AI's guess.
 4. A transparent, always-on-top, click-through window (`tkinter` + Win32 API) draws each translation at its position, shrinking the font to fit.
 5. The AI call runs in a background thread; the UI thread communicates with it through a queue.
@@ -41,26 +40,27 @@ Press a key while playing, and the translation is drawn **directly on top of the
 
 ## Setup
 
-1. Double-click `setup.bat` (creates a virtual environment and installs the libraries).
-2. Create a file named `.env` in the project folder:
+1. Create a file named `.env` in the project folder:
    ```
    GEMINI_API_KEY=your_api_key_here
    ```
-3. Double-click `run.bat`.
+2. Double-click `run.bat`. The first time, it creates a virtual environment and installs the libraries (it does this again whenever `requirements.txt` changes).
 
 ## Usage
 
 | Key / action | What it does |
 |---|---|
-| `F7` | Translate the open tooltip or choice cards |
-| `F8` | Translate the whole screen |
-| `F9` | Open the settings window |
+| `F7` | Translate the open tooltip or choice cards, otherwise the whole screen |
+| `F9` | Bring the control panel to the front |
 | Mouse click | Hide the overlay (or cancel a running translation) |
-| `F10` | Quit |
+| `F10` or *Quit* in the tray icon menu | Quit |
+| TFT icon next to the clock | Left click: open the control panel. Right click: menu |
 
-Press `F9` to open the **settings window**: rebind every key (with a warning when a key is already used by TFT), change the language, auto-hide time and where descriptions are shown. Settings are saved to `settings.json` and applied immediately, no restart needed.
+The **control panel** opens with the app and shows a reminder of the keys at the top. Closing it only hides it; the app keeps running in the tray.
+- **Settings** tab: rebind every key, change the language, auto-hide time and where descriptions are shown. Saved to `settings.json` and applied immediately.
+- **Tools** tab: *Update game data*, *Run tests*, *Run evaluation*. Output appears in the tab. Translation is paused while the evaluation runs (both call Gemini and could hit the rate limit), and new game data is used right away.
 
-Developer settings (models, timeouts) are at the top of `overlay_app.py`.
+Developer settings (models, timeouts, image size) are at the top of `translator.py`.
 
 ## Evaluation
 
@@ -80,11 +80,7 @@ Notes:
 - The test set is still small and is being extended with screenshots from real games.
 - Names that are not in the official game data (special game modes) are left out of the expected answers instead of being guessed.
 
-To run it:
-```
-python build_game_data.py   # download official names, creates game_names.json
-python evaluate.py          # writes eval/results.md
-```
+To run it, open the **Tools** tab of the control panel: *Update game data* (creates `game_names.json`), then *Run evaluation* (writes `eval/results.md`). The report includes accuracy, average and median latency, and how often a backup model had to answer.
 
 ## Glossary
 
@@ -104,11 +100,15 @@ Add game-specific terms to `glossary.json`:
 
 ## Project files
 
-- `overlay_app.py` – the main app (overlay version)
-- `settings.py` – default settings, loading/saving `settings.json`, key name conversion
-- `settings_window.py` – the settings window (key rebinding and options)
+- `overlay_app.py` – the main app: hotkeys, screenshot, overlay drawing
+- `control_panel.py` – the main window with the Settings and Tools tabs
+- `settings_tab.py` – the Settings tab (key rebinding and options)
+- `tools_tab.py` – the Tools tab (runs tests, evaluation, game data update)
+- `tray_icon.py` – the tray icon and its menu, and the app icon image
+- `settings.py` – default settings, loading/saving `settings.json` (with migration of old settings), key name conversion
 - `translator.py` – prompt, Gemini call with model fallback, official name lookup
 - `build_game_data.py` – builds `game_names.json` from the official game data
 - `evaluate.py` – evaluation script (accuracy and latency)
+- `tests/` – unit tests (pytest)
 - `app.py` – earlier version that prints translations in the terminal
 - `translate_image.py` – first prototype that translates a saved screenshot

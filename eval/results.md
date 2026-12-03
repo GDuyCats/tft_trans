@@ -1,6 +1,6 @@
 # Evaluation results
 
-Run on 2026-12-02 20:11, output language: en
+Run on 2026-12-03 22:07, output language: en
 
 ## Summary
 
@@ -8,16 +8,17 @@ Run on 2026-12-02 20:11, output language: en
 |---|---|
 | Test cases | 3 (0 errors) |
 | Name accuracy | **100.0%** (7/7) |
-| Unexpected entries (tooltip mode) | 2 |
-| Average latency | **7.57s** |
-| Median latency | 6.91s |
-| Slowest | 12.92s |
-| Average latency (tooltip mode) | 7.57s |
+| Unexpected entries (auto and tooltip mode) | 3 |
+| Backup model used | 0 time(s) |
+| Average latency | **7.06s** |
+| Median latency | 6.02s |
+| Slowest | 12.99s |
+| Average latency (auto mode) | 7.06s |
 
 ## Details
 
 | Image | Mode | Model | Time | Found | Missing | Unexpected |
 |---|---|---|---|---|---|---|
-| eval/images/augments_expedition-crafted-bitemarks.png | tooltip | gemini-3.5-flash-lite | 12.92s | 3/3 | - | - |
-| eval/images/augments_bonusgift-smallsquad-gambler.png | tooltip | gemini-3.5-flash-lite | 6.91s | 2/2 | - | Small Squad |
-| eval/images/augments_heartofsteel-championdrop-soloplate.png | tooltip | gemini-3.5-flash-lite | 2.88s | 2/2 | - | Champion Delivery |
+| eval/images/augments_expedition-crafted-bitemarks.png | auto | gemini-3.5-flash-lite | 12.99s | 3/3 | - | - |
+| eval/images/augments_bonusgift-smallsquad-gambler.png | auto | gemini-3.5-flash-lite | 2.17s | 2/2 | - | Small Squad, Choose 1 |
+| eval/images/augments_heartofsteel-championdrop-soloplate.png | auto | gemini-3.5-flash-lite | 6.02s | 2/2 | - | Champion Delivery |

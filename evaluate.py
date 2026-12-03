@@ -3,7 +3,7 @@ import statistics
 import time
 from datetime import datetime
 
-from translator import translate_image
+from translator import MODELS, translate_image
 
 # Evaluation settings
 CASES_PATH = "eval/cases.json"
@@ -87,14 +87,17 @@ def summarize(results):
         "accuracy": total_matched / total_expected * 100 if total_expected else 0,
         "total_expected": total_expected,
         "total_matched": total_matched,
-        "unexpected": sum(len(result["unexpected"]) for result in results if result["mode"] == "tooltip"),
+        # In "screen" mode every text is translated, so extra names there are expected
+        "unexpected": sum(len(result["unexpected"]) for result in results if result["mode"] != "screen"),
+        # How often the first model failed and a backup model had to answer
+        "fallbacks": sum(1 for result in results if result["model"] not in ("-", MODELS[0])),
     }
     if times:
         summary["avg_seconds"] = statistics.mean(times)
         summary["median_seconds"] = statistics.median(times)
         summary["max_seconds"] = max(times)
 
-    for mode in ("tooltip", "screen"):
+    for mode in ("auto", "tooltip", "screen"):
         mode_times = [r["seconds"] for r in results if r["mode"] == mode and r["seconds"] is not None]
         if mode_times:
             summary[f"avg_seconds_{mode}"] = statistics.mean(mode_times)
@@ -113,7 +116,8 @@ def write_report(results, summary):
         "|---|---|",
         f"| Test cases | {summary['cases']} ({summary['errors']} errors) |",
         f"| Name accuracy | **{summary['accuracy']:.1f}%** ({summary['total_matched']}/{summary['total_expected']}) |",
-        f"| Unexpected entries (tooltip mode) | {summary['unexpected']} |",
+        f"| Unexpected entries (auto and tooltip mode) | {summary['unexpected']} |",
+        f"| Backup model used | {summary['fallbacks']} time(s) |",
     ]
     if "avg_seconds" in summary:
         lines += [
@@ -121,7 +125,7 @@ def write_report(results, summary):
             f"| Median latency | {summary['median_seconds']:.2f}s |",
             f"| Slowest | {summary['max_seconds']:.2f}s |",
         ]
-    for mode in ("tooltip", "screen"):
+    for mode in ("auto", "tooltip", "screen"):
         key = f"avg_seconds_{mode}"
         if key in summary:
             lines.append(f"| Average latency ({mode} mode) | {summary[key]:.2f}s |")
@@ -164,7 +168,9 @@ def main():
     print()
     print(f"Name accuracy: {summary['accuracy']:.1f}% ({summary['total_matched']}/{summary['total_expected']})")
     if "avg_seconds" in summary:
-        print(f"Average latency: {summary['avg_seconds']:.2f}s")
+        print(f"Average latency: {summary['avg_seconds']:.2f}s (median {summary['median_seconds']:.2f}s)")
+    print(f"Backup model used: {summary['fallbacks']} time(s)")
+    print(f"Unexpected entries: {summary['unexpected']}")
     print(f"Full report written to {REPORT_PATH}")
 
 
