@@ -1,11 +1,12 @@
 import io
 
+import pytest
 from PIL import Image
 
 import translator
 from tray_icon import create_icon_image
 from evaluate import acceptable_names, normalize, summarize
-from settings import DEFAULT_SETTINGS, keysym_to_key, merge_saved_settings
+from settings import DEFAULT_SETTINGS, has_duplicate_mouse_buttons, keysym_to_key, merge_saved_settings
 
 
 # ---------- settings.keysym_to_key: keys pressed in the settings window ----------
@@ -40,6 +41,19 @@ def test_old_tooltip_key_becomes_the_translate_key():
 def test_missing_settings_get_their_default_value():
     settings = merge_saved_settings({"language": "en"})
     assert settings["translate_key"] == DEFAULT_SETTINGS["translate_key"]
+
+
+def test_new_settings_get_defaults_in_an_old_settings_file():
+    settings = merge_saved_settings({"translate_key": "q"})
+    assert settings["show_last_key"] == "f8"
+    assert settings["translate_mouse"] == ""  # no mouse button unless the user picks one
+
+
+def test_the_same_mouse_button_cannot_do_two_things():
+    settings = dict(DEFAULT_SETTINGS, translate_mouse="x2", show_last_mouse="x2")
+    assert has_duplicate_mouse_buttons(settings)
+    assert not has_duplicate_mouse_buttons(dict(settings, show_last_mouse="x"))
+    assert not has_duplicate_mouse_buttons(DEFAULT_SETTINGS)  # "None" twice is fine
 
 
 # ---------- evaluate: comparing names with the expected answers ----------
@@ -166,6 +180,49 @@ def test_nothing_is_sent_when_every_description_is_translated(monkeypatch):
 
     monkeypatch.setattr(translator, "generate", fail_if_called)
     translator.repair_untranslated_descriptions([{"description": "Fine."}], "en", {})
+
+
+def test_models_can_be_chosen_in_the_env_file():
+    assert translator.parse_models("gemini-4-neon, gemini-3.5-flash-lite") == ["gemini-4-neon", "gemini-3.5-flash-lite"]
+    assert translator.parse_models("") == translator.DEFAULT_MODELS
+    assert translator.parse_models(None) == translator.DEFAULT_MODELS
+
+
+# ---------- translator.generate: trying again when Google is busy ----------
+
+class ServerError(Exception):  # same name as the error the Gemini library raises for 503
+    pass
+
+
+def test_busy_servers_are_tried_again_after_a_wait(monkeypatch):
+    answers = [ServerError("503 UNAVAILABLE"), ServerError("503 UNAVAILABLE"), ("ok", "fake-model")]
+    waits, retries = [], []
+
+    def fake_try_every_model(contents, schema):
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(translator, "try_every_model", fake_try_every_model)
+    monkeypatch.setattr(translator.time, "sleep", waits.append)  # do not really wait
+
+    result = translator.generate(["prompt"], str, on_retry=retries.append)
+
+    assert result == ("ok", "fake-model")
+    assert waits == translator.RETRY_WAITS
+    assert retries == translator.RETRY_WAITS
+
+
+def test_other_errors_are_not_tried_again(monkeypatch):
+    def wrong_key(contents, schema):
+        raise ValueError("API key not valid")
+
+    monkeypatch.setattr(translator, "try_every_model", wrong_key)
+    monkeypatch.setattr(translator.time, "sleep", lambda seconds: pytest.fail("should not wait"))
+
+    with pytest.raises(ValueError):
+        translator.generate(["prompt"], str)
 
 
 # ---------- translator.shrink_image: smaller screenshots ----------

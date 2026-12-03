@@ -6,18 +6,38 @@ SETTINGS_PATH = "settings.json"
 DEFAULT_SETTINGS = {
     "language": "vi",  # "vi" for Vietnamese, "en" for English
     "translate_key": "f7",  # translate the open tooltip / choice cards, or else the whole screen
+    "show_last_key": "f8",  # draw the last translation again, without asking the AI
     "settings_key": "f9",  # bring the control panel to the front
     "quit_key": "f10",
     "auto_hide_seconds": 20,  # the overlay also hides when you click the mouse
     "description_in_place": True,  # False: descriptions always go to the side panel
     "panel_side": "right",  # where the description panel appears: "left" or "right"
+    "translate_mouse": "",  # a mouse button that also translates ("" = none), see MOUSE_BUTTONS
+    "show_last_mouse": "",  # a mouse button that also shows the last translation again
 }
 
 # Actions that use a key, with the label shown in the settings window
 KEY_ACTIONS = {
     "translate_key": "Translate",
+    "show_last_key": "Show last translation again",
     "settings_key": "Show control panel",
     "quit_key": "Quit app",
+}
+
+# Actions that can also use a mouse button, with the label shown in the settings window
+MOUSE_ACTIONS = {
+    "translate_mouse": "Translate",
+    "show_last_mouse": "Show last translation again",
+}
+
+# Mouse buttons that can be used (names from the mouse library), with their label.
+# Left and right clicks are not offered: the game needs them (and they hide the overlay).
+MOUSE_BUTTONS = {
+    "": "None",
+    "middle": "Middle button (wheel click)",
+    # Which side button is "1" or "2" depends on the mouse, so try both
+    "x": "Side button 1",
+    "x2": "Side button 2",
 }
 
 # Keys that TFT already uses: pressing them would also trigger something in the game
@@ -78,3 +98,9 @@ def keysym_to_key(keysym):
     if name.startswith("f") and name[1:].isdigit() and 1 <= int(name[1:]) <= 12:  # F1-F12
         return name
     return SPECIAL_KEY_NAMES.get(name)
+
+
+# True if two actions use the same mouse button ("None" can be used many times)
+def has_duplicate_mouse_buttons(settings):
+    buttons = [settings[action] for action in MOUSE_ACTIONS if settings[action]]
+    return len(set(buttons)) != len(buttons)

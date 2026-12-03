@@ -26,6 +26,11 @@ App dịch TFT bản Trung / bản Nhật ngay trên màn hình game. Bấm mộ
    GEMINI_API_KEY=key_cua_ban
    ```
    Không có dấu cách, không có dấu ngoặc kép.
+4. (Không bắt buộc) Muốn đổi model AI thì thêm một dòng vào `.env`, các model cách nhau bằng dấu phẩy, app thử theo thứ tự:
+   ```
+   GEMINI_MODELS=gemini-4-neon,gemini-3.5-flash-lite
+   ```
+   Xóa dòng này là quay về mặc định. Model trả phí (như `gemini-4-neon`) cần bật thanh toán cho API key.
 
 ---
 
@@ -51,13 +56,14 @@ Chuyển sang game và dùng các phím dưới đây.
 | Phím / thao tác | Tác dụng |
 |---|---|
 | **F7** | Nếu đang mở **tooltip** hoặc **màn hình chọn thẻ** (ví dụ 3 lõi) thì chỉ dịch cái đó. Nếu không thì dịch **cả màn hình**: cửa hàng tướng, tộc hệ, menu, nút bấm. |
+| **F8** | **Hiện lại bản dịch vừa rồi** ngay lập tức, không gọi AI. Dùng khi bản dịch lỡ tự ẩn hoặc bị click mất mà màn hình game vẫn như cũ. |
 | **F9** | Đưa **bảng điều khiển** lên trên game. |
 | **Click chuột** | Ẩn bản dịch. Nếu đang hiện "Translating..." thì click sẽ **hủy** lần dịch đó. |
 | Chờ **20 giây** | Bản dịch tự ẩn. |
 | **F10** | Tắt app. |
-| **Icon TFT** cạnh đồng hồ | Bấm chuột trái: mở bảng điều khiển. Chuột phải: menu **Open control panel / User guide** (mở hướng dẫn này) **/ Quit** (tắt app). |
+| **Icon TFT** cạnh đồng hồ | Bấm chuột trái: mở bảng điều khiển. Chuột phải: menu **Open control panel / Translation history** (xem lại bản dịch) **/ User guide** (mở hướng dẫn này) **/ Quit** (tắt app). |
 
-**App tự nhớ lõi và trang bị đã dịch:** lần sau gặp lại đúng chỗ đó, bản dịch hiện **ngay lập tức** kèm dòng *"Checking for new text..."*. Vài giây sau AI kiểm tra lại cả màn hình và bổ sung những gì mới. Tướng và tộc/hệ **không** được nhớ, vì mô tả của chúng thay đổi theo cấp sao và số tướng. Muốn app quên hết thì xóa thư mục `cache`.
+**App tự nhớ lõi, trang bị và tộc/hệ đã dịch:** lần sau gặp lại đúng chỗ đó, bản dịch hiện **ngay lập tức** kèm dòng *"Checking for new text..."*. Vài giây sau AI kiểm tra lại cả màn hình và bổ sung những gì mới. Nếu lúc đó Google bị quá tải, bản dịch đã nhớ **vẫn được giữ** trên màn hình. Tướng thì **không** được nhớ, vì khung tướng thay đổi theo cấp sao và tiến độ mở khóa. Muốn app quên hết thì xóa thư mục `cache`.
 
 **Mẹo khi dùng:**
 - Rê chuột lên tướng hoặc trang bị cho tooltip hiện ra, **giữ nguyên chuột**, rồi bấm **F7**.
@@ -78,6 +84,8 @@ Bấm **F9** để đưa bảng điều khiển lên, chọn tab **Settings**. K
 
 > ⚠️ App **không chặn** phím khỏi game. Nếu chọn phím TFT đang dùng (**D** đổi tướng, **F** mua XP, **E** bán tướng, **W** di chuyển tướng), cửa sổ sẽ cảnh báo: bấm phím đó sẽ vừa làm việc trong game vừa dịch. Hai chức năng không được dùng chung một phím.
 
+**Dùng nút chuột:** ở mục **Mouse buttons**, chọn nút chuột để **dịch** hoặc **hiện lại bản dịch vừa rồi**: **Middle button** (bấm con lăn), **Side button 1** hoặc **Side button 2** (2 nút bên hông chuột; nút nào là 1, nút nào là 2 tùy loại chuột, cứ thử). Chuột trái và chuột phải không chọn được vì game cần dùng. Nếu nút hông không ăn, kiểm tra phần mềm của chuột xem nút đó có đang được gán việc khác không.
+
 **Các cài đặt khác:**
 
 | Cài đặt | Ý nghĩa |
@@ -88,6 +96,8 @@ Bấm **F9** để đưa bảng điều khiển lên, chọn tab **Settings**. K
 | **Side panel position** | Khung mô tả nằm bên phải (Right) hay bên trái (Left) |
 
 Bấm **Save** là **áp dụng ngay**, không cần tắt app. **Undo changes** bỏ những thay đổi chưa lưu. **Reset to defaults** đưa mọi thứ về mặc định.
+
+**Tab History** (xem lại bản dịch): mọi bản dịch đều được lưu lại, mới nhất ở trên. Bấm vào một dòng để xem lại **ảnh gốc** (tấm thẻ / khung tooltip, cắt từ màn hình lúc dịch) cùng tên và mô tả, **không cần dịch lại**. Ảnh chỉ lưu trên máy bạn, trong thư mục `cache`. Gõ vào ô **Search** để tìm (tên, chữ gốc hoặc mô tả). Mở nhanh: chuột phải icon TFT → **Translation history**.
 
 **Tab Tools** (dành cho người phát triển app):
 
@@ -131,7 +141,7 @@ Chỉ có `"en"` cũng được: thiếu ngôn ngữ nào thì app bỏ qua ngô
 | Hiện tượng | Cách xử lý |
 |---|---|
 | Bấm F7 mà **không thấy gì trên game** | Đổi game sang **Borderless/Windowed** (mục 2). Nếu vẫn không được, chuột phải `run.bat` → **Run as administrator**. |
-| Cửa sổ đen báo **`503 UNAVAILABLE`** hoặc **`... is busy`** | Máy chủ Google đang quá tải. App tự thử model khác. Nếu tất cả đều bận, chờ 1–2 phút rồi bấm lại. |
+| Hiện **"Google is busy, trying again..."** hoặc cửa sổ đen báo **`503 UNAVAILABLE`** | Máy chủ Google đang quá tải. App tự thử model khác, rồi tự chờ 2 giây, 4 giây và thử lại. Nếu vẫn bận, chờ 1–2 phút rồi bấm lại. |
 | Hiện **"Took too long"** | Mạng chậm hoặc Google quá tải. Bấm F7 lại. |
 | Hiện **"Error, see the terminal"** | Xem dòng lỗi cuối cùng trong cửa sổ đen. Lỗi có chữ `API key` thì kiểm tra lại file `.env`. |
 | Bản dịch **lệch vị trí một chút** | Bình thường, vì vị trí chữ do AI ước lượng. |

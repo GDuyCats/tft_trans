@@ -53,6 +53,14 @@ def test_champions_are_not_remembered(tmp_path):
     assert cache.lookup(fake_screen("Ahri"), "en") == []
 
 
+def test_traits_are_remembered(tmp_path):
+    # A trait panel always shows every breakpoint, so its text does not change
+    cache = CropCache(tmp_path / "cache.json")
+    cache.remember(fake_screen("Frontman"), [augment("Frontman", kind="trait")], "en")
+
+    assert len(cache.lookup(fake_screen("Frontman"), "en")) == 1
+
+
 def test_the_cache_is_kept_after_a_restart(tmp_path):
     path = tmp_path / "cache.json"
     CropCache(path).remember(fake_screen("Expedition"), [augment("Expedition")], "en")

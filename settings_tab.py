@@ -1,9 +1,11 @@
 import tkinter as tk
 from tkinter import ttk
 
-from settings import DEFAULT_SETTINGS, GAME_KEYS, KEY_ACTIONS, keysym_to_key
+from settings import (DEFAULT_SETTINGS, GAME_KEYS, KEY_ACTIONS, MOUSE_ACTIONS, MOUSE_BUTTONS,
+                      has_duplicate_mouse_buttons, keysym_to_key)
 
 LANGUAGE_OPTIONS = {"Vietnamese": "vi", "English": "en"}
+MOUSE_OPTIONS = {label: button for button, label in MOUSE_BUTTONS.items()}  # label -> button name
 PANEL_OPTIONS = {"Right": "right", "Left": "left"}
 HEADER_FONT = ("Segoe UI", 11, "bold")
 ERROR_COLOR = "#c62828"
@@ -47,6 +49,18 @@ class SettingsTab:
             button = tk.Button(frame, width=14, command=lambda a=action: self.start_key_capture(a))
             button.grid(row=row, column=1, sticky="w", padx=(12, 0), pady=2)
             self.key_buttons[action] = button
+            row += 1
+
+        # --- Mouse buttons ---
+        tk.Label(frame, text="Mouse buttons", font=HEADER_FONT).grid(row=row, column=0, sticky="w", pady=(12, 6))
+        row += 1
+        self.mouse_vars = {}
+        for action, label in MOUSE_ACTIONS.items():
+            tk.Label(frame, text=label).grid(row=row, column=0, sticky="w", pady=2)
+            variable = tk.StringVar()
+            ttk.Combobox(frame, textvariable=variable, values=list(MOUSE_OPTIONS),
+                         state="readonly", width=26).grid(row=row, column=1, sticky="w", padx=(12, 0), pady=2)
+            self.mouse_vars[action] = variable
             row += 1
 
         # --- Translation ---
@@ -96,6 +110,8 @@ class SettingsTab:
         self.auto_hide_var.set(str(self.settings["auto_hide_seconds"]))
         self.in_place_var.set(self.settings["description_in_place"])
         self.panel_var.set(name_for(PANEL_OPTIONS, self.settings["panel_side"]))
+        for action, variable in self.mouse_vars.items():
+            variable.set(name_for(MOUSE_OPTIONS, self.settings[action]))
         self.refresh_key_buttons()
 
     def refresh_key_buttons(self):
@@ -158,6 +174,8 @@ class SettingsTab:
         keys = [self.settings[action] for action in KEY_ACTIONS]
         if len(set(keys)) != len(keys):
             return "Two actions use the same key. Please choose different keys."
+        if has_duplicate_mouse_buttons(self.settings):
+            return "Two actions use the same mouse button. Please choose different buttons."
         try:
             seconds = int(self.auto_hide_var.get())
         except ValueError:
@@ -168,6 +186,8 @@ class SettingsTab:
 
     def save(self):
         self.stop_key_capture()
+        for action, variable in self.mouse_vars.items():
+            self.settings[action] = MOUSE_OPTIONS[variable.get()]
         error = self.validate()
         if error:
             self.show_message(error)

@@ -14,7 +14,8 @@ from PIL import Image
 import translator
 from control_panel import ControlPanel
 from crop_cache import CropCache
-from settings import KEY_ACTIONS, load_settings, save_settings
+from settings import KEY_ACTIONS, MOUSE_ACTIONS, MOUSE_BUTTONS, load_settings, save_settings
+from translation_history import TranslationHistory
 from translator import translate_image
 from tray_icon import TrayIcon
 
@@ -39,7 +40,8 @@ try:
 except (AttributeError, OSError):
     pass
 
-crop_cache = CropCache()  # augments and items translated before
+crop_cache = CropCache()  # augments, items and traits translated before
+history = TranslationHistory()  # everything translated, for the History tab
 
 # Messages from the keyboard, the mouse and the worker thread to the window (the main thread)
 events = queue.Queue()
@@ -47,6 +49,10 @@ is_busy = False
 is_visible = False
 overlay_id = 0  # changes every time the overlay is shown or hidden, used by the auto-hide timer
 request_id = 0  # changes for every translation; late answers from old requests are ignored
+# (translations, monitor) shown from the crop cache while waiting for the AI, or None.
+# Kept on screen if the AI then fails (e.g. Google is busy).
+remembered_result = None
+last_result = None  # (translations, monitor) of the last translation, for the "show last" key
 
 
 # ---------- Screenshot and AI ----------
@@ -93,11 +99,17 @@ def translation_worker(mode, my_request_id):
         else:
             events.put(("status", my_request_id, "Translating..."))
 
+        # Tell the user when Google is busy and we wait to try again
+        # (not when remembered names are on screen: they stay visible meanwhile)
+        def on_retry(seconds):
+            if not remembered:
+                events.put(("status", my_request_id, f"Google is busy, trying again in {seconds}s..."))
+
         # 2. ...but still ask the AI: there may be new names, and it corrects a wrong match
-        translations, model = translate_image(image_bytes, mode, language)
+        translations, model = translate_image(image_bytes, mode, language, on_retry)
         print(f"Translated with {model}")
         crop_cache.remember(image, translations, language)
-        events.put(("result", my_request_id, translations, monitor))
+        events.put(("result", my_request_id, translations, monitor, image))
     except Exception as error:
         events.put(("error", my_request_id, str(error)))
 
@@ -279,8 +291,8 @@ def draw_description_panel(translations, monitor):
     panel.place(x=x, y=60, width=PANEL_WIDTH)
 
 
-# still_working: the AI has not answered yet (only remembered names are shown)
-def show_results(translations, monitor, still_working=False):
+# note: a short message shown at the top, e.g. "Checking for new text..."
+def show_results(translations, monitor, note=None):
     clear_overlay()
     if len(translations) == 0:
         show_status("No game text found", monitor)
@@ -290,8 +302,8 @@ def show_results(translations, monitor, still_working=False):
     if settings["description_in_place"]:
         draw_descriptions_under_names(translations, monitor)
     draw_description_panel(translations, monitor)
-    if still_working:
-        label = tk.Label(root, text="Checking for new text...", bg=LABEL_BACKGROUND, fg=TITLE_TEXT,
+    if note:
+        label = tk.Label(root, text=note, bg=LABEL_BACKGROUND, fg=TITLE_TEXT,
                          font=("Segoe UI", -14), padx=8, pady=2)
         label.place(relx=0.5, y=10, anchor="n")
     show_overlay(monitor)
@@ -300,9 +312,10 @@ def show_results(translations, monitor, still_working=False):
 
 # Hide the old overlay first (so it is not in the screenshot), then start translating
 def start_translation(mode):
-    global is_busy, request_id
+    global is_busy, request_id, remembered_result
     hide_overlay()
     is_busy = True
+    remembered_result = None
     request_id += 1
     my_request_id = request_id
     root.update()  # make sure the overlay is really gone before the screenshot
@@ -312,8 +325,12 @@ def start_translation(mode):
     # Safety net: if the answer never comes, stop waiting so the app does not get stuck
     def give_up_if_still_waiting():
         if is_busy and request_id == my_request_id:
+            remembered = remembered_result
             cancel_translation()
             print(f"Gave up after {MAX_WAIT_SECONDS}s, please try again.")
+            if remembered:
+                show_results(*remembered, note="Took too long: only remembered translations are shown")
+                return
             key = settings["translate_key"].upper()
             show_status(f"Took too long, press {key} to try again", get_monitor())
             schedule_auto_hide()
@@ -337,6 +354,10 @@ def on_translate_key():
     events.put(("translate", "auto"))
 
 
+def on_show_last_key():
+    events.put(("show_last",))
+
+
 def on_mouse_click():
     events.put(("hide",))
 
@@ -352,6 +373,7 @@ def on_panel_key():
 # The hotkeys we added, so we can remove exactly these later.
 # (keyboard.unhook_all_hotkeys() has a bug in the keyboard library, so we do not use it.)
 registered_hotkeys = []
+registered_mouse_buttons = []  # the same, for mouse buttons
 
 
 def unregister_hotkeys():
@@ -361,6 +383,12 @@ def unregister_hotkeys():
         except (KeyError, ValueError):
             pass  # already removed
     registered_hotkeys.clear()
+    for hook in registered_mouse_buttons:
+        try:
+            mouse.unhook(hook)
+        except ValueError:
+            pass  # already removed
+    registered_mouse_buttons.clear()
 
 
 # (Re)connect every key from the settings to its action
@@ -368,6 +396,7 @@ def register_hotkeys():
     unregister_hotkeys()
     actions = {
         "translate_key": on_translate_key,
+        "show_last_key": on_show_last_key,
         "settings_key": on_panel_key,
         "quit_key": on_quit_key,
     }
@@ -377,11 +406,21 @@ def register_hotkeys():
         except ValueError:
             print(f"Unknown key '{settings[setting_name]}' for {setting_name}, check settings.json")
 
+    # Mouse buttons (optional): they react when the button is pressed down
+    mouse_actions = {"translate_mouse": on_translate_key, "show_last_mouse": on_show_last_key}
+    for setting_name, action in mouse_actions.items():
+        button = settings[setting_name]
+        if button in MOUSE_BUTTONS and button:
+            registered_mouse_buttons.append(mouse.on_button(action, buttons=(button,), types=("down",)))
+
 
 def print_key_help():
     print("-" * 50)
     for setting_name, label in KEY_ACTIONS.items():
         print(f"{settings[setting_name].upper():>10}: {label}")
+    for setting_name, label in MOUSE_ACTIONS.items():
+        if settings[setting_name]:
+            print(f"{'Mouse':>10}: {label} ({MOUSE_BUTTONS[settings[setting_name]]})")
     print(f"Click anywhere or wait {settings['auto_hide_seconds']}s to hide the translation")
     print("-" * 50)
 
@@ -413,6 +452,10 @@ def open_guide():
     events.put(("open_guide",))
 
 
+def open_history():
+    events.put(("show_history",))
+
+
 tray_hint_shown = False  # the "still running" bubble is shown only the first time
 
 
@@ -427,7 +470,7 @@ def hide_panel():
 
 # Runs on the main thread every 100 ms and reacts to the messages
 def handle_events():
-    global is_busy
+    global is_busy, remembered_result, last_result
     while not events.empty():
         event = events.get()
         kind = event[0]
@@ -450,8 +493,21 @@ def handle_events():
             elif is_visible:
                 hide_overlay()
 
+        elif kind == "show_last":
+            # Draw the last translation again, instantly, without asking the AI
+            if is_busy:
+                cancel_translation()
+            if last_result:
+                show_results(*last_result, note="Last translation (not translated again)")
+            else:
+                show_status("Nothing translated yet", get_monitor())
+                schedule_auto_hide()
+
         elif kind == "show_panel":
             panel.show()
+
+        elif kind == "show_history":
+            panel.show("history")
 
         elif kind == "open_guide":
             webbrowser.open(GUIDE_URL)
@@ -470,25 +526,36 @@ def handle_events():
             show_status(event[2], get_monitor())
 
         elif kind == "early_result":
-            show_results(event[2], event[3], still_working=True)
+            remembered_result = (event[2], event[3])
+            show_results(event[2], event[3], note="Checking for new text...")
 
         elif kind == "result":
             is_busy = False
+            remembered_result = None
             print_translations(event[2])
+            if event[2]:
+                last_result = (event[2], event[3])
+                history.add(event[2], event[4])  # event[4]: the screenshot, for the pictures
+                panel.history_tab.refresh()
             show_results(event[2], event[3])
 
         elif kind == "error":
             is_busy = False
             print(f"Something went wrong: {event[2]}")
-            show_status("Error, see the terminal", get_monitor())
-            schedule_auto_hide()
+            if remembered_result:
+                # Better than nothing: keep the translations we already know on screen
+                show_results(*remembered_result, note="Google is busy: only remembered translations are shown")
+                remembered_result = None
+            else:
+                show_status("Error, see the terminal", get_monitor())
+                schedule_auto_hide()
 
     root.after(100, handle_events)
 
 
-panel = ControlPanel(root, settings, on_settings_saved, unregister_hotkeys, register_hotkeys,
+panel = ControlPanel(root, settings, history, on_settings_saved, unregister_hotkeys, register_hotkeys,
                      on_tool_finished, hide_panel)
-tray = TrayIcon(on_open=on_panel_key, on_guide=open_guide, on_quit=quit_app)
+tray = TrayIcon(on_open=on_panel_key, on_history=open_history, on_guide=open_guide, on_quit=quit_app)
 tray.start()
 
 register_hotkeys()

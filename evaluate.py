@@ -123,7 +123,7 @@ def write_report(results, summary):
     lines = [
         "# Evaluation results",
         "",
-        f"Run on {datetime.now():%Y-%m-%d %H:%M}, output language: {LANGUAGE}",
+        f"Run on {datetime.now():%Y-%m-%d %H:%M}, output language: {LANGUAGE}, models: {', '.join(MODELS)}",
         "",
         "## Summary",
         "",
@@ -165,6 +165,7 @@ def write_report(results, summary):
 
 
 def main():
+    print(f"Models: {', '.join(MODELS)}")
     cases = load_cases()
     results = []
     for index, case in enumerate(cases, start=1):

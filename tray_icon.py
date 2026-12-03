@@ -26,9 +26,10 @@ def create_icon_image(size=64):
 # pystray runs the icon in its own thread, so every action only sends a message
 # to the main thread (through the callbacks), like the hotkeys do.
 class TrayIcon:
-    def __init__(self, on_open, on_guide, on_quit):
+    def __init__(self, on_open, on_history, on_guide, on_quit):
         menu = pystray.Menu(
             pystray.MenuItem("Open control panel", lambda: on_open(), default=True),  # default = left click
+            pystray.MenuItem("Translation history", lambda: on_history()),
             pystray.MenuItem("User guide", lambda: on_guide()),
             pystray.MenuItem("Quit", lambda: on_quit()),
         )

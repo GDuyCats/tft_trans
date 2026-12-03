@@ -16,12 +16,13 @@ Press a key while playing, and the translation is drawn **directly on top of the
 - **In-place overlay** – translated names and descriptions are drawn over the original text, the overlay is click-through so the game stays playable.
 - **Game glossary** – terms that only make sense inside the game are defined in `glossary.json` and the AI is forced to use them. Edits apply instantly, no restart needed.
 - **Vietnamese or English** output, using the official names from the global version of TFT.
-- **Automatic model fallback** – if a Gemini model is overloaded (HTTP 503) or times out, the next model in the list is used.
+- **Automatic model fallback** – if a Gemini model is overloaded (HTTP 503) or times out, the next model in the list is used. When every model is busy, the app waits a few seconds and tries again (2s, then 4s).
 - **Never gets stuck** – per-request timeouts, a global time limit, and cancel by clicking or pressing a key again. Late answers from cancelled requests are ignored.
 - **Official names from game data** – the AI reads the original text, then the name is looked up in the official TFT data (all languages) instead of letting the AI invent it. See [Evaluation](#evaluation).
-- **Remembers augments and items** – after the AI translates an augment or item, a small fingerprint of its name area is saved (`cache/`). Next time the same name is in the same place, its translation appears instantly, while the AI still checks the screen in the background for anything new (and corrects a wrong match). Champions and traits are never cached, because their descriptions change.
+- **Remembers augments, items and traits** – after the AI translates one of them, a small fingerprint of its name area is saved (`cache/`). Next time the same name is in the same place, its translation appears instantly, while the AI still checks the screen in the background for anything new (and corrects a wrong match). If the AI then fails (e.g. Google is busy), the remembered translations stay on screen. Champions are never cached, because their tooltips change (star level, unlock progress).
 - **Auto-hide** – the overlay disappears when you click, or after a few seconds, so old translations never stay on screen.
-- **Tray icon** – a TFT icon next to the clock: left click opens the control panel, right click shows *Open control panel / User guide / Quit*. Closing the control panel only hides it.
+- **Translation history** – every translation is saved; the **History** tab (or *Translation history* in the tray menu) lists them, newest first, with a picture of the original card or tooltip (cut out of the screenshot with the AI's boxes) and a search box, so nothing has to be translated twice just to read it again.
+- **Tray icon** – a TFT icon next to the clock: left click opens the control panel, right click shows *Open control panel / Translation history / User guide / Quit*. Closing the control panel only hides it.
 - **Control panel** – one window with a **Settings** tab (rebind keys by pressing them, duplicate keys are rejected and keys used by TFT trigger a warning) and a **Tools** tab that runs the tests, the evaluation and the game data update and shows their output, no extra terminal needed.
 
 ## How it works
@@ -45,6 +46,11 @@ Press a key while playing, and the translation is drawn **directly on top of the
    ```
    GEMINI_API_KEY=your_api_key_here
    ```
+   Optional: choose the models to try, in order (default: `gemini-3.5-flash-lite,gemini-3.6-flash,gemini-3.1-flash-lite`):
+   ```
+   GEMINI_MODELS=gemini-3.5-flash-lite,gemini-3.6-flash
+   ```
+   The evaluation report shows which models were used, so two model lists can be compared.
 2. Double-click `run.bat`. The first time, it creates a virtual environment and installs the libraries (it does this again whenever `requirements.txt` changes).
 
 ## Usage
@@ -52,7 +58,9 @@ Press a key while playing, and the translation is drawn **directly on top of the
 | Key / action | What it does |
 |---|---|
 | `F7` | Translate the open tooltip or choice cards, otherwise the whole screen |
+| `F8` | Show the last translation again, instantly, without asking the AI |
 | `F9` | Bring the control panel to the front |
+| Mouse button (optional) | Translate, or show the last translation again: middle or side buttons, chosen in Settings |
 | Mouse click | Hide the overlay (or cancel a running translation) |
 | `F10` or *Quit* in the tray icon menu | Quit |
 | TFT icon next to the clock | Left click: open the control panel. Right click: menu |
@@ -116,7 +124,8 @@ The prompt forbids copying the original text into the description, but a light m
 - `control_panel.py` – the main window with the Settings and Tools tabs
 - `settings_tab.py` – the Settings tab (key rebinding and options)
 - `tools_tab.py` – the Tools tab (runs tests, evaluation, game data update)
-- `crop_cache.py` – remembers translated augments and items by a fingerprint of their name area
+- `crop_cache.py` – remembers translated augments, items and traits by a fingerprint of their name area
+- `translation_history.py` / `history_tab.py` – saving the history, and the History tab
 - `tray_icon.py` – the tray icon and its menu, and the app icon image
 - `settings.py` – default settings, loading/saving `settings.json` (with migration of old settings), key name conversion
 - `translator.py` – prompt, Gemini call with model fallback, official name lookup

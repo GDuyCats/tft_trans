@@ -1,6 +1,7 @@
 import io
 import json
 import os
+import time
 import unicodedata
 from typing import Optional
 
@@ -13,9 +14,14 @@ from pydantic import BaseModel
 # Everything about talking to the AI lives here, so both the overlay app
 # and the evaluation script can use it.
 
-# Models to try in order: if one is overloaded (error 503) or times out, the next one is used
-MODELS = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.1-flash-lite"]
+# Models to try in order: if one is overloaded (error 503) or times out, the next one is used.
+# Can be changed without touching the code, with a line like this in .env:
+#   GEMINI_MODELS=gemini-4-neon,gemini-3.5-flash-lite
+DEFAULT_MODELS = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.1-flash-lite"]
 REQUEST_TIMEOUT_SECONDS = 15  # give up on one model after this long
+# When every model is busy at the same time, wait this many seconds and try them all again.
+# Overloads usually last only a few seconds.
+RETRY_WAITS = [2, 4]
 GLOSSARY_PATH = "glossary.json"
 GAME_NAMES_PATH = "game_names.json"  # official names, built by build_game_data.py
 # Screenshots are shrunk to this width before sending: smaller images upload and process
@@ -36,8 +42,18 @@ class Translation(BaseModel):
     description: str
     box_2d: list[int]
     description_box_2d: Optional[list[int]] = None
+    panel_box_2d: Optional[list[int]] = None  # the whole card or tooltip (used for the history picture)
 
 load_dotenv()
+
+
+# Read a comma-separated list of model names; an empty text means "use the default list"
+def parse_models(text):
+    models = [name.strip() for name in (text or "").split(",") if name.strip()]
+    return models or DEFAULT_MODELS
+
+
+MODELS = parse_models(os.getenv("GEMINI_MODELS"))
 
 
 # Create the Gemini client with a time limit, and without the library's own long retries
@@ -122,6 +138,9 @@ Return a JSON list. Each element must have exactly these keys:
   with values normalized from 0 to 1000
 - "description_box_2d": the position of the original description text in the same format,
   or null if there is no description
+- "panel_box_2d": the position of the whole card, tooltip or panel this entry belongs to,
+  including its frame, icon and all of its text, in the same format, or null for loose
+  interface text
 
 Game glossary (these terms have a special meaning in the game).
 Whenever one of these terms appears, you MUST translate it exactly as listed:
@@ -234,9 +253,32 @@ def shrink_image(image_bytes):
     return output.getvalue(), "image/jpeg"
 
 
-# Ask Gemini, trying the next model when one is busy (error 503), times out or fails.
-# The answer is forced into the given shape (schema). Returns (parsed answer, model name).
-def generate(contents, schema):
+# Errors that may go away by themselves: the server is busy (503) or too slow.
+# Other errors (wrong API key, bad request...) will not get better by waiting.
+def is_temporary_error(error):
+    text = f"{type(error).__name__} {error}"
+    return any(word in text for word in ("ServerError", "Timeout", "503", "UNAVAILABLE"))
+
+
+# Ask Gemini, trying the next model when one fails. When every model is busy, wait and try
+# them all again (see RETRY_WAITS). on_retry(seconds) is called before each wait, so the
+# app can tell the user. The answer is forced into the given shape (schema).
+# Returns (parsed answer, model name).
+def generate(contents, schema, on_retry=None):
+    for wait in RETRY_WAITS + [None]:  # None: last round, no more waiting
+        try:
+            return try_every_model(contents, schema)
+        except Exception as error:
+            if wait is None or not is_temporary_error(error):
+                raise
+            print(f"Every model is busy, trying again in {wait}s...")
+            if on_retry:
+                on_retry(wait)
+            time.sleep(wait)
+
+
+# One round: each model in turn, until one answers
+def try_every_model(contents, schema):
     last_error = None
     for model in MODELS:
         try:
@@ -300,13 +342,13 @@ def repair_untranslated_descriptions(translations, language, glossary):
 
 
 # Send a screenshot to Gemini and return (list of translations, name of the model that answered)
-def translate_image(image_bytes, mode, language):
+def translate_image(image_bytes, mode, language, on_retry=None):
     glossary = load_glossary()  # reloaded every time, so glossary edits apply right away
     small_bytes, mime_type = shrink_image(image_bytes)
     image_part = types.Part.from_bytes(data=small_bytes, mime_type=mime_type)
     prompt = build_prompt(mode, language, glossary)
 
-    translations, model = generate([image_part, prompt], list[Translation])
+    translations, model = generate([image_part, prompt], list[Translation], on_retry)
     translations = apply_official_names(translations, language, glossary)
     translations = repair_untranslated_descriptions(translations, language, glossary)
     return translations, model

@@ -3,7 +3,7 @@ import os
 import threading
 import time
 
-# Remembers the name of every augment and item the AI has translated, as a tiny picture
+# Remembers the name of every augment, item and trait the AI has translated, as a tiny picture
 # (a "fingerprint") of the place where the name was on the screen.
 # Next time, the same places are checked on the new screenshot: if the picture there is
 # the same, the translation is known right away, without asking the AI.
@@ -15,9 +15,10 @@ FINGERPRINT_SIZE = (48, 12)  # names are wide and short, so the fingerprint is t
 # (average difference per pixel, 0 = identical, 255 = black vs white).
 # Kept strict on purpose: a wrong translation is worse than a slow one.
 MATCH_THRESHOLD = 6
-# Only these types are remembered. Their descriptions never change. Champion and trait
-# descriptions do (star level, number of active units), so those always go to the AI.
-CACHED_TYPES = {"augment", "item"}
+# Only these types are remembered, because their text never changes (a trait panel always
+# lists every breakpoint; only the highlighted line changes). Champion tooltips do change
+# (star level, unlock progress such as 0/1 -> 1/1), so champions always go to the AI.
+CACHED_TYPES = {"augment", "item", "trait"}
 
 
 # Take the part of the screenshot inside a box ([ymin, xmin, ymax, xmax], 0-1000),
@@ -80,7 +81,7 @@ class CropCache:
                     found.append(translation)
         return found
 
-    # Remember the augments and items from a new AI answer
+    # Remember the augments, items and traits from a new AI answer
     def remember(self, image, translations, language):
         with self.lock:
             for translation in translations:
