@@ -4,7 +4,7 @@ from PIL import Image
 
 import translator
 from tray_icon import create_icon_image
-from evaluate import acceptable_names, normalize
+from evaluate import acceptable_names, normalize, summarize
 from settings import DEFAULT_SETTINGS, keysym_to_key, merge_saved_settings
 
 
@@ -52,6 +52,18 @@ def test_acceptable_names_accepts_a_list_of_alternatives():
     assert acceptable_names(["Crafty", "Crafted Crafting"]) == ["crafty", "crafted crafting"]
 
 
+def test_server_errors_are_not_counted_as_wrong_answers():
+    answered = {"error": None, "expected": 2, "matched": ["A", "B"], "unexpected": [],
+                "untranslated": [], "model": "m", "seconds": 1.0, "mode": "auto"}
+    failed = {"error": "503 UNAVAILABLE", "expected": 3, "matched": [], "unexpected": [],
+              "untranslated": [], "model": "-", "seconds": None, "mode": "auto"}
+
+    summary = summarize([answered, failed])
+
+    assert summary["accuracy"] == 100
+    assert summary["errors"] == 1
+
+
 # ---------- translator: glossary and official names ----------
 
 def test_normalize_original_ignores_brackets_and_character_width():
@@ -68,9 +80,16 @@ def test_glossary_skips_terms_without_the_chosen_language():
 
 def test_auto_mode_asks_for_the_tooltip_first_then_the_whole_screen():
     task = translator.build_task("auto")
-    assert "ONLY that tooltip" in task
+    assert "EVERY open tooltip" in task
     assert "EVERY card" in task
     assert "Otherwise" in task
+
+
+def test_copied_japanese_is_detected_as_untranslated():
+    assert translator.has_untranslated_text("味方チームの体力が100増加する")
+    assert translator.has_untranslated_text("羁绊")  # Chinese too
+    assert not translator.has_untranslated_text("Allies gain 100 Health. (2) 15% to 25%")
+    assert not translator.has_untranslated_text("")
 
 
 def fake_game_names(monkeypatch):
@@ -104,6 +123,49 @@ def test_reload_game_names_reads_the_file_again(monkeypatch):
     fake_game_names(monkeypatch)
     translator.reload_game_names()
     assert translator._game_names is None
+
+
+def test_glossary_names_are_used_when_the_game_data_does_not_have_them(monkeypatch):
+    fake_game_names(monkeypatch)
+    glossary = {"フロントマン": {"en": "Frontman"}}
+    ai_answer = [{"original": "フロントマン", "english_name": "Big Shot", "translated_name": "Big Shot"}]
+
+    result = translator.apply_official_names(ai_answer, "en", glossary)
+
+    assert result[0]["english_name"] == "Frontman"
+    assert result[0]["translated_name"] == "Frontman"
+    assert result[0]["name_source"] == "glossary"
+
+
+# ---------- translator.repair_untranslated_descriptions: the code check after the AI ----------
+
+def test_copied_descriptions_are_translated_again(monkeypatch):
+    sent = []
+
+    def fake_generate(contents, schema):
+        sent.append(contents)
+        return ["Allies gain 100 Health."], "fake-model"
+
+    monkeypatch.setattr(translator, "generate", fake_generate)
+    translations = [
+        {"description": "味方チームの体力が100増加する。"},  # copied, must be fixed
+        {"description": "Already in English."},  # fine, must not be sent
+    ]
+
+    result = translator.repair_untranslated_descriptions(translations, "en", {})
+
+    assert result[0]["description"] == "Allies gain 100 Health."
+    assert result[0]["description_repaired"] is True
+    assert result[1]["description"] == "Already in English."
+    assert len(sent) == 1 and "Already in English." not in sent[0][0]
+
+
+def test_nothing_is_sent_when_every_description_is_translated(monkeypatch):
+    def fail_if_called(contents, schema):
+        raise AssertionError("the AI should not be called")
+
+    monkeypatch.setattr(translator, "generate", fail_if_called)
+    translator.repair_untranslated_descriptions([{"description": "Fine."}], "en", {})
 
 
 # ---------- translator.shrink_image: smaller screenshots ----------

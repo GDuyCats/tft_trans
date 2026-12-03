@@ -57,6 +57,8 @@ Chuyển sang game và dùng các phím dưới đây.
 | **F10** | Tắt app. |
 | **Icon TFT** cạnh đồng hồ | Bấm chuột trái: mở bảng điều khiển. Chuột phải: menu **Open control panel / User guide** (mở hướng dẫn này) **/ Quit** (tắt app). |
 
+**App tự nhớ lõi và trang bị đã dịch:** lần sau gặp lại đúng chỗ đó, bản dịch hiện **ngay lập tức** kèm dòng *"Checking for new text..."*. Vài giây sau AI kiểm tra lại cả màn hình và bổ sung những gì mới. Tướng và tộc/hệ **không** được nhớ, vì mô tả của chúng thay đổi theo cấp sao và số tướng. Muốn app quên hết thì xóa thư mục `cache`.
+
 **Mẹo khi dùng:**
 - Rê chuột lên tướng hoặc trang bị cho tooltip hiện ra, **giữ nguyên chuột**, rồi bấm **F7**.
 - Bấm F7 xong thì **đừng click** cho đến khi bản dịch hiện ra, vì click sẽ hủy lần dịch.
@@ -113,6 +115,14 @@ Một số từ chỉ có nghĩa riêng trong game, dịch thô sẽ sai. Bạn 
 - Lưu file là có hiệu lực ngay ở lần bấm F7 tiếp theo, **không cần tắt app**.
 
 Khi chơi thấy từ nào bị dịch sai, thêm từ đó vào đây.
+
+**Mùa mới chưa có tên chính thức?** Khi game vừa ra mùa mới, dữ liệu tên chính thức (nút **Update game data**) thường chưa kịp cập nhật, nên AI có thể tự đặt sai tên tộc/hệ (ví dụ gọi フロントマン là "Big Shot"). Thêm tên đúng vào glossary, app sẽ **tự thay** tên AI đặt bằng tên của bạn:
+
+```json
+"フロントマン": {"en": "Frontman"}
+```
+
+Chỉ có `"en"` cũng được: thiếu ngôn ngữ nào thì app bỏ qua ngôn ngữ đó.
 
 ---
 

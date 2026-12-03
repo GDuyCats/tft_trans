@@ -19,6 +19,7 @@ Press a key while playing, and the translation is drawn **directly on top of the
 - **Automatic model fallback** – if a Gemini model is overloaded (HTTP 503) or times out, the next model in the list is used.
 - **Never gets stuck** – per-request timeouts, a global time limit, and cancel by clicking or pressing a key again. Late answers from cancelled requests are ignored.
 - **Official names from game data** – the AI reads the original text, then the name is looked up in the official TFT data (all languages) instead of letting the AI invent it. See [Evaluation](#evaluation).
+- **Remembers augments and items** – after the AI translates an augment or item, a small fingerprint of its name area is saved (`cache/`). Next time the same name is in the same place, its translation appears instantly, while the AI still checks the screen in the background for anything new (and corrects a wrong match). Champions and traits are never cached, because their descriptions change.
 - **Auto-hide** – the overlay disappears when you click, or after a few seconds, so old translations never stay on screen.
 - **Tray icon** – a TFT icon next to the clock: left click opens the control panel, right click shows *Open control panel / User guide / Quit*. Closing the control panel only hides it.
 - **Control panel** – one window with a **Settings** tab (rebind keys by pressing them, duplicate keys are rejected and keys used by TFT trigger a warning) and a **Tools** tab that runs the tests, the evaluation and the game data update and shows their output, no extra terminal needed.
@@ -71,10 +72,15 @@ Developer settings (models, timeouts, image size) are at the top of `translator.
 | AI writes the English names itself | 2 screenshots, 5 names | 60% (3/5) |
 | AI reads the text, names come from official game data | 2 screenshots, 5 names | **100% (5/5)** |
 | Same, with a new screenshot added | 3 screenshots, 7 names | **100% (7/7)** |
+| New case: two overlapping tooltips (trait panel + locked champion, new set) | new case alone | 0% (0/2): the champion tooltip was skipped and a name was invented |
+| Prompt asks for every open tooltip | 4 screenshots, 9 names | 88.9% (8/9): "Frontman" was named "Big Shot" |
+| + glossary names applied in code + check for copied descriptions | 4 screenshots, 9 names | **100% (9/9)** |
 
-Average latency per screenshot is about 3–8 seconds, depending mostly on how busy the Gemini API is.
+Average latency per screenshot is about 3–8 seconds (7.7s on the last run), depending mostly on how busy the Gemini API is.
 
 The evaluation showed that the AI read the Japanese text correctly but **invented plausible but wrong English names** (e.g. "Crafty" instead of the official "Crafted Crafting", "Gambler" instead of "High Roller"). Grounding the names in official game data fixed this.
+
+The overlapping-tooltip case showed two more problems: the official data had no names for the brand new set yet (the AI guessed "Big Shot" for "Frontman"), and the light model sometimes copied the Japanese description instead of translating it, even though the prompt forbids it. Both are now handled in code (glossary names, and a check that re-translates copied descriptions) instead of relying on the prompt alone.
 
 Notes:
 - The test set is still small and is being extended with screenshots from real games.
@@ -92,6 +98,12 @@ Add game-specific terms to `glossary.json`:
 }
 ```
 
+Glossary entries are also used as names: when an original text is not in the official game data yet (e.g. the first days of a new set), a glossary entry replaces the name the AI guessed.
+
+## Checking the AI's answer
+
+The prompt forbids copying the original text into the description, but a light model sometimes does it anyway. So the code checks every description: if it still contains Japanese or Chinese characters, only that text is sent again (text only, no image) to be translated. The evaluation reports how many descriptions this check fixed.
+
 ## Limitations
 
 - The overlay is a snapshot: if the screen changes, press the key again.
@@ -104,6 +116,7 @@ Add game-specific terms to `glossary.json`:
 - `control_panel.py` – the main window with the Settings and Tools tabs
 - `settings_tab.py` – the Settings tab (key rebinding and options)
 - `tools_tab.py` – the Tools tab (runs tests, evaluation, game data update)
+- `crop_cache.py` – remembers translated augments and items by a fingerprint of their name area
 - `tray_icon.py` – the tray icon and its menu, and the app icon image
 - `settings.py` – default settings, loading/saving `settings.json` (with migration of old settings), key name conversion
 - `translator.py` – prompt, Gemini call with model fallback, official name lookup

@@ -1,4 +1,6 @@
 {
   "羁绊": {"vi": "Tộc/Hệ", "en": "Trait"},
-  "装备": {"vi": "Trang bị", "en": "Item"}
+  "装备": {"vi": "Trang bị", "en": "Item"},
+  "フロントマン": {"en": "Frontman"},
+  "ハイパーポップ": {"en": "Hyperpop"}
 }

@@ -16,6 +16,9 @@
     "expected_names": [
       "Bonus Gifts",
       "High Roller"
+    ],
+    "not_scored": [
+      "スモールスクワッド"
     ]
   },
   {
@@ -25,6 +28,21 @@
     "expected_names": [
       "Heart of Steel",
       "Solo Plate"
+    ],
+    "not_scored": [
+      "チャンピオン投下"
+    ]
+  },
+  {
+    "image": "eval/images/unlock_kobuko_frontman.png",
+    "mode": "auto",
+    "note": "Two overlapping tooltips: the Frontman trait panel and the locked champion Kobuko (unlock condition: 2-star Ziggs with 1 item, progress 1/1)",
+    "expected_names": [
+      "Frontman",
+      "Kobuko"
+    ],
+    "not_scored": [
+      "魔力タンク"
     ]
   }
 ]

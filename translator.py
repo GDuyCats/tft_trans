@@ -79,8 +79,10 @@ def build_task(mode):
     if mode == "auto":
         return """
 First decide what the player is looking at:
-- If an open tooltip or info panel is visible (it usually appears near the mouse cursor),
-  translate ONLY that tooltip and ignore the rest of the screen.
+- If one or more tooltips or info panels are open (they usually appear near the mouse cursor),
+  translate EVERY open tooltip and ignore the rest of the screen. Several tooltips can be
+  open at once and overlap, for example a trait panel with a champion tooltip on top of it:
+  then create one entry for each of them.
 - If a selection screen with several choice cards is visible (for example 3 augments to
   choose from), translate EVERY card, one element per card, and ignore the rest of the screen.
 - Otherwise, find every piece of Chinese or Japanese text on the screen and translate it:
@@ -90,7 +92,8 @@ First decide what the player is looking at:
     if mode == "tooltip":
         return """
 Translate ONLY what the player is currently reading:
-- an open tooltip or info panel (it usually appears near the mouse cursor), or
+- every open tooltip or info panel (they usually appear near the mouse cursor; several can
+  be open at once and overlap, e.g. a trait panel with a champion tooltip on top), or
 - a selection screen with several choice cards (for example 3 augments to choose from):
   in that case translate EVERY card, one element per card.
 Ignore everything else on the screen (shop, board, menus, buttons).
@@ -137,6 +140,12 @@ Rules:
   (with the box_2d of the title) and put the translation of its whole body in "description".
   Do not create separate entries for words inside the body.
 - Make each box_2d cover the whole original text, so the translation can hide it completely.
+- "description" must be written entirely in {target}. Never copy Chinese or Japanese text
+  into it.
+- A champion tooltip can show the champion's traits, its role, and for a locked champion an
+  unlock condition with a progress counter (for example "1/1"). Translate all of it into
+  "description", one part per line, e.g. "Traits: ...", "Role: ...", "Unlock (in combat): ... (1/1)".
+- Only use names that are actually written in the image. Never guess a name that is not there.
 """
 
 
@@ -173,18 +182,34 @@ def reload_game_names():
 
 # The AI reads the original text well, but often invents the English name.
 # So when the original text is in the official game data, use the official names instead.
-def apply_official_names(translations, language):
+# Names that are not in the game data yet (e.g. a brand new set) can be added to the glossary.
+def apply_official_names(translations, language, glossary=None):
     game_names = load_game_names()
+    glossary_names = {normalize_original(original): terms for original, terms in (glossary or {}).items()}
     for entry in translations:
-        names = game_names.get(normalize_original(entry.get("original")))
-        if not names or not names["en"]:
+        key = normalize_original(entry.get("original"))
+        names = game_names.get(key)
+        if names and names["en"]:
+            entry["english_name"] = names["en"][0]
+            official = names.get(language) or names["en"]
+            entry["translated_name"] = official[0] if official else entry["english_name"]
+            entry["name_source"] = "game_data"
+        elif key in glossary_names:
+            terms = glossary_names[key]
+            if "en" in terms:
+                entry["english_name"] = terms["en"]
+            if language in terms:
+                entry["translated_name"] = terms[language]
+            entry["name_source"] = "glossary"
+        else:
             entry["name_source"] = "ai"
-            continue
-        entry["english_name"] = names["en"][0]
-        official = names.get(language) or names["en"]
-        entry["translated_name"] = official[0] if official else entry["english_name"]
-        entry["name_source"] = "game_data"
     return translations
+
+
+# True if the text still contains Japanese or Chinese characters (kana or kanji),
+# which means the AI copied the original instead of translating it
+def has_untranslated_text(text):
+    return any("\u3040" <= char <= "\u30ff" or "\u4e00" <= char <= "\u9fff" for char in text or "")
 
 
 # PNG files start with these bytes, JPEG files with \xff\xd8
@@ -209,6 +234,71 @@ def shrink_image(image_bytes):
     return output.getvalue(), "image/jpeg"
 
 
+# Ask Gemini, trying the next model when one is busy (error 503), times out or fails.
+# The answer is forced into the given shape (schema). Returns (parsed answer, model name).
+def generate(contents, schema):
+    last_error = None
+    for model in MODELS:
+        try:
+            response = client.models.generate_content(
+                model=model,
+                contents=contents,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    response_schema=schema,
+                    temperature=0,
+                ),
+            )
+            return json.loads(response.text), model
+        except Exception as error:  # busy (503), timeout, network problem...
+            print(f"{model} failed ({type(error).__name__}), trying the next model...")
+            last_error = error
+
+    # Every model failed, so report the last error
+    raise last_error
+
+
+# ---------- Checking the AI's answer ----------
+
+def build_repair_prompt(texts, language, glossary):
+    target = LANGUAGE_NAMES[language]
+    return f"""
+These texts come from tooltips in a Chinese or Japanese version of Teamfight Tactics (TFT).
+Translate each of them into {target}.
+Keep numbers, percentages and line breaks exactly as they are, and use the official global
+TFT names. Whenever one of these glossary terms appears, translate it exactly as listed:
+{glossary_to_text(glossary, language)}
+
+Return a JSON list of exactly {len(texts)} strings: the translations, in the same order.
+
+Texts:
+{json.dumps(texts, ensure_ascii=False, indent=1)}
+"""
+
+
+# Even when the prompt forbids it, the AI sometimes copies the Japanese description instead of
+# translating it. Code checks every description, and the copied ones are sent again, as text only
+# (much faster than another image), to be translated.
+def repair_untranslated_descriptions(translations, language, glossary):
+    broken = [entry for entry in translations if has_untranslated_text(entry.get("description"))]
+    if not broken:
+        return translations
+    texts = [entry["description"] for entry in broken]
+    try:
+        fixed, _ = generate([build_repair_prompt(texts, language, glossary)], list[str])
+    except Exception as error:
+        print(f"Could not re-translate the descriptions ({type(error).__name__}), showing them as they are.")
+        return translations
+    if len(fixed) != len(broken):
+        print("The re-translation has the wrong number of texts, showing the descriptions as they are.")
+        return translations
+    for entry, text in zip(broken, fixed):
+        entry["description"] = text
+        entry["description_repaired"] = True
+    print(f"Re-translated {len(broken)} description(s) that the AI had copied without translating.")
+    return translations
+
+
 # Send a screenshot to Gemini and return (list of translations, name of the model that answered)
 def translate_image(image_bytes, mode, language):
     glossary = load_glossary()  # reloaded every time, so glossary edits apply right away
@@ -216,23 +306,7 @@ def translate_image(image_bytes, mode, language):
     image_part = types.Part.from_bytes(data=small_bytes, mime_type=mime_type)
     prompt = build_prompt(mode, language, glossary)
 
-    last_error = None
-    for model in MODELS:
-        try:
-            response = client.models.generate_content(
-                model=model,
-                contents=[image_part, prompt],
-                config=types.GenerateContentConfig(
-                    response_mime_type="application/json",
-                    response_schema=list[Translation],
-                    temperature=0,
-                ),
-            )
-            translations = json.loads(response.text)
-            return apply_official_names(translations, language), model
-        except Exception as error:  # busy (503), timeout, network problem...
-            print(f"{model} failed ({type(error).__name__}), trying the next model...")
-            last_error = error
-
-    # Every model failed, so report the last error
-    raise last_error
+    translations, model = generate([image_part, prompt], list[Translation])
+    translations = apply_official_names(translations, language, glossary)
+    translations = repair_untranslated_descriptions(translations, language, glossary)
+    return translations, model

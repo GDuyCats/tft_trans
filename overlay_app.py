@@ -1,4 +1,5 @@
 import ctypes
+import io
 import queue
 import threading
 import tkinter as tk
@@ -8,9 +9,11 @@ import keyboard
 import mouse
 import mss
 import mss.tools
+from PIL import Image
 
 import translator
 from control_panel import ControlPanel
+from crop_cache import CropCache
 from settings import KEY_ACTIONS, load_settings, save_settings
 from translator import translate_image
 from tray_icon import TrayIcon
@@ -35,6 +38,8 @@ try:
     ctypes.windll.shcore.SetProcessDpiAwareness(2)
 except (AttributeError, OSError):
     pass
+
+crop_cache = CropCache()  # augments and items translated before
 
 # Messages from the keyboard, the mouse and the worker thread to the window (the main thread)
 events = queue.Queue()
@@ -77,9 +82,21 @@ def print_translations(translations):
 def translation_worker(mode, my_request_id):
     try:
         image_bytes, monitor = capture_screen()
-        events.put(("status", my_request_id, "Translating..."))
-        translations, model = translate_image(image_bytes, mode, settings["language"])
+        image = Image.open(io.BytesIO(image_bytes))
+        language = settings["language"]
+
+        # 1. Show the names we already know right away...
+        remembered = crop_cache.lookup(image, language)
+        if remembered:
+            print(f"Remembered {len(remembered)} name(s), asking the AI for anything new...")
+            events.put(("early_result", my_request_id, remembered, monitor))
+        else:
+            events.put(("status", my_request_id, "Translating..."))
+
+        # 2. ...but still ask the AI: there may be new names, and it corrects a wrong match
+        translations, model = translate_image(image_bytes, mode, language)
         print(f"Translated with {model}")
+        crop_cache.remember(image, translations, language)
         events.put(("result", my_request_id, translations, monitor))
     except Exception as error:
         events.put(("error", my_request_id, str(error)))
@@ -262,7 +279,8 @@ def draw_description_panel(translations, monitor):
     panel.place(x=x, y=60, width=PANEL_WIDTH)
 
 
-def show_results(translations, monitor):
+# still_working: the AI has not answered yet (only remembered names are shown)
+def show_results(translations, monitor, still_working=False):
     clear_overlay()
     if len(translations) == 0:
         show_status("No game text found", monitor)
@@ -272,6 +290,10 @@ def show_results(translations, monitor):
     if settings["description_in_place"]:
         draw_descriptions_under_names(translations, monitor)
     draw_description_panel(translations, monitor)
+    if still_working:
+        label = tk.Label(root, text="Checking for new text...", bg=LABEL_BACKGROUND, fg=TITLE_TEXT,
+                         font=("Segoe UI", -14), padx=8, pady=2)
+        label.place(relx=0.5, y=10, anchor="n")
     show_overlay(monitor)
     schedule_auto_hide()
 
@@ -446,6 +468,9 @@ def handle_events():
 
         elif kind == "status":
             show_status(event[2], get_monitor())
+
+        elif kind == "early_result":
+            show_results(event[2], event[3], still_working=True)
 
         elif kind == "result":
             is_busy = False
