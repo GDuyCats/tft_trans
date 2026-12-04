@@ -4,6 +4,7 @@ import pytest
 from PIL import Image
 
 import translator
+from game_window import game_allows
 from tray_icon import create_icon_image
 from evaluate import acceptable_names, normalize, summarize
 from settings import DEFAULT_SETTINGS, has_duplicate_mouse_buttons, keysym_to_key, merge_saved_settings
@@ -54,6 +55,21 @@ def test_the_same_mouse_button_cannot_do_two_things():
     assert has_duplicate_mouse_buttons(settings)
     assert not has_duplicate_mouse_buttons(dict(settings, show_last_mouse="x"))
     assert not has_duplicate_mouse_buttons(DEFAULT_SETTINGS)  # "None" twice is fine
+
+
+# ---------- game_window.game_allows: translate only when the game is in front ----------
+
+def test_keys_work_everywhere_when_no_game_is_chosen():
+    assert game_allows("", "chrome.exe")
+
+
+def test_keys_only_work_when_the_game_is_in_front():
+    assert game_allows("TFT.exe", "tft.exe")  # case is ignored
+    assert not game_allows("TFT.exe", "chrome.exe")
+
+
+def test_keys_still_work_when_the_front_program_cannot_be_read():
+    assert game_allows("TFT.exe", None)
 
 
 # ---------- evaluate: comparing names with the expected answers ----------

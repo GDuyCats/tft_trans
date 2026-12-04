@@ -1,11 +1,16 @@
+import os
+import sys
 import tkinter as tk
 from tkinter import ttk
+
+from game_window import foreground_process_name
 
 from settings import (DEFAULT_SETTINGS, GAME_KEYS, KEY_ACTIONS, MOUSE_ACTIONS, MOUSE_BUTTONS,
                       has_duplicate_mouse_buttons, keysym_to_key)
 
 LANGUAGE_OPTIONS = {"Vietnamese": "vi", "English": "en"}
 MOUSE_OPTIONS = {label: button for button, label in MOUSE_BUTTONS.items()}  # label -> button name
+DETECT_SECONDS = 5  # time to click on the game window after pressing Detect
 PANEL_OPTIONS = {"Right": "right", "Left": "left"}
 HEADER_FONT = ("Segoe UI", 11, "bold")
 ERROR_COLOR = "#c62828"
@@ -63,6 +68,18 @@ class SettingsTab:
             self.mouse_vars[action] = variable
             row += 1
 
+        # --- Game window ---
+        tk.Label(frame, text="Game window", font=HEADER_FONT).grid(row=row, column=0, sticky="w", pady=(12, 6))
+        row += 1
+        self.game_label = tk.Label(frame, anchor="w")
+        self.game_label.grid(row=row, column=0, sticky="w", pady=2)
+        game_buttons = tk.Frame(frame)
+        game_buttons.grid(row=row, column=1, sticky="w", padx=(12, 0), pady=2)
+        self.detect_button = tk.Button(game_buttons, text="Detect", width=8, command=self.start_detect)
+        self.detect_button.pack(side="left")
+        tk.Button(game_buttons, text="Clear", width=8, command=self.clear_game).pack(side="left", padx=(6, 0))
+        row += 1
+
         # --- Translation ---
         tk.Label(frame, text="Translation", font=HEADER_FONT).grid(row=row, column=0, sticky="w", pady=(12, 6))
         row += 1
@@ -112,7 +129,40 @@ class SettingsTab:
         self.panel_var.set(name_for(PANEL_OPTIONS, self.settings["panel_side"]))
         for action, variable in self.mouse_vars.items():
             variable.set(name_for(MOUSE_OPTIONS, self.settings[action]))
+        self.refresh_game_label()
         self.refresh_key_buttons()
+
+    def refresh_game_label(self):
+        game = self.settings["game_process"]
+        self.game_label.config(text=f"Translate only in: {game}" if game else "Translate in any window")
+
+    # Detect: wait a few seconds so the user can click on the game, then read which program is in front
+    def start_detect(self):
+        self.detect_button.config(state="disabled")
+        self.count_down(DETECT_SECONDS)
+
+    def count_down(self, seconds):
+        if seconds > 0:
+            self.show_message(f"Click on the game window now... {seconds}", INFO_COLOR)
+            self.frame.after(1000, lambda: self.count_down(seconds - 1))
+            return
+        self.detect_button.config(state="normal")
+        name = foreground_process_name()
+        own_program = os.path.basename(sys.executable).lower()
+        if name is None:
+            self.show_message("Could not read the window in front. Try again.")
+        elif name.lower() == own_program:
+            self.show_message("That was this app, not the game. Press Detect, then click on the game.")
+        else:
+            self.settings["game_process"] = name
+            self.refresh_game_label()
+            self.show_message(f"Detected {name}. Click Save to use it.", INFO_COLOR)
+        self.frame.winfo_toplevel().lift()
+
+    def clear_game(self):
+        self.settings["game_process"] = ""
+        self.refresh_game_label()
+        self.show_message("Translation keys will work in any window. Click Save to use it.", INFO_COLOR)
 
     def refresh_key_buttons(self):
         for action, button in self.key_buttons.items():

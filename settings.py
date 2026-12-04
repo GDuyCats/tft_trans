@@ -14,6 +14,7 @@ DEFAULT_SETTINGS = {
     "panel_side": "right",  # where the description panel appears: "left" or "right"
     "translate_mouse": "",  # a mouse button that also translates ("" = none), see MOUSE_BUTTONS
     "show_last_mouse": "",  # a mouse button that also shows the last translation again
+    "game_process": "",  # e.g. "TFT.exe": translate only when this program is in front ("" = anywhere)
 }
 
 # Actions that use a key, with the label shown in the settings window

@@ -21,6 +21,7 @@ Press a key while playing, and the translation is drawn **directly on top of the
 - **Official names from game data** – the AI reads the original text, then the name is looked up in the official TFT data (all languages) instead of letting the AI invent it. See [Evaluation](#evaluation).
 - **Remembers augments, items and traits** – after the AI translates one of them, a small fingerprint of its name area is saved (`cache/`). Next time the same name is in the same place, its translation appears instantly, while the AI still checks the screen in the background for anything new (and corrects a wrong match). If the AI then fails (e.g. Google is busy), the remembered translations stay on screen. Champions are never cached, because their tooltips change (star level, unlock progress).
 - **Auto-hide** – the overlay disappears when you click, or after a few seconds, so old translations never stay on screen.
+- **Only in the game** – optional: press *Detect* in Settings and click the game window; the translate keys then work only while that program is in front (read with the Win32 API), so a key like `Q` types normally in other apps.
 - **Translation history** – every translation is saved; the **History** tab (or *Translation history* in the tray menu) lists them, newest first, with a picture of the original card or tooltip (cut out of the screenshot with the AI's boxes) and a search box, so nothing has to be translated twice just to read it again.
 - **Tray icon** – a TFT icon next to the clock: left click opens the control panel, right click shows *Open control panel / Translation history / User guide / Quit*. Closing the control panel only hides it.
 - **Control panel** – one window with a **Settings** tab (rebind keys by pressing them, duplicate keys are rejected and keys used by TFT trigger a warning) and a **Tools** tab that runs the tests, the evaluation and the game data update and shows their output, no extra terminal needed.
@@ -126,6 +127,7 @@ The prompt forbids copying the original text into the description, but a light m
 - `tools_tab.py` – the Tools tab (runs tests, evaluation, game data update)
 - `crop_cache.py` – remembers translated augments, items and traits by a fingerprint of their name area
 - `translation_history.py` / `history_tab.py` – saving the history, and the History tab
+- `game_window.py` – which program is in front (to translate only in the game)
 - `tray_icon.py` – the tray icon and its menu, and the app icon image
 - `settings.py` – default settings, loading/saving `settings.json` (with migration of old settings), key name conversion
 - `translator.py` – prompt, Gemini call with model fallback, official name lookup

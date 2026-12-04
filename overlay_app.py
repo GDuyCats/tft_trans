@@ -14,6 +14,7 @@ from PIL import Image
 import translator
 from control_panel import ControlPanel
 from crop_cache import CropCache
+from game_window import is_game_in_front
 from settings import KEY_ACTIONS, MOUSE_ACTIONS, MOUSE_BUTTONS, load_settings, save_settings
 from translation_history import TranslationHistory
 from translator import translate_image
@@ -351,11 +352,14 @@ def cancel_translation():
 # These run in the keyboard/mouse library's thread, so they only send a message
 # One key for everything: the AI decides between the open tooltip and the whole screen
 def on_translate_key():
-    events.put(("translate", "auto"))
+    # Outside the game the key does nothing here (and still types normally in the other program)
+    if is_game_in_front(settings["game_process"]):
+        events.put(("translate", "auto"))
 
 
 def on_show_last_key():
-    events.put(("show_last",))
+    if is_game_in_front(settings["game_process"]):
+        events.put(("show_last",))
 
 
 def on_mouse_click():
@@ -421,6 +425,8 @@ def print_key_help():
     for setting_name, label in MOUSE_ACTIONS.items():
         if settings[setting_name]:
             print(f"{'Mouse':>10}: {label} ({MOUSE_BUTTONS[settings[setting_name]]})")
+    if settings["game_process"]:
+        print(f"Translation keys only work while {settings['game_process']} is in front")
     print(f"Click anywhere or wait {settings['auto_hide_seconds']}s to hide the translation")
     print("-" * 50)
 

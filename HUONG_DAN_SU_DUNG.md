@@ -84,6 +84,8 @@ Bấm **F9** để đưa bảng điều khiển lên, chọn tab **Settings**. K
 
 > ⚠️ App **không chặn** phím khỏi game. Nếu chọn phím TFT đang dùng (**D** đổi tướng, **F** mua XP, **E** bán tướng, **W** di chuyển tướng), cửa sổ sẽ cảnh báo: bấm phím đó sẽ vừa làm việc trong game vừa dịch. Hai chức năng không được dùng chung một phím.
 
+**Chỉ dịch khi đang ở trong game:** ở mục **Game window**, bấm **Detect** rồi trong 5 giây click vào cửa sổ game, sau đó bấm **Save**. Từ đó phím dịch, F8 và nút chuột chỉ hoạt động khi game đang được chọn; ở ngoài game bấm Q vẫn gõ ra chữ bình thường. F9 và F10 vẫn dùng được ở mọi nơi. Bấm **Clear** rồi **Save** để dịch ở mọi cửa sổ như trước.
+
 **Dùng nút chuột:** ở mục **Mouse buttons**, chọn nút chuột để **dịch** hoặc **hiện lại bản dịch vừa rồi**: **Middle button** (bấm con lăn), **Side button 1** hoặc **Side button 2** (2 nút bên hông chuột; nút nào là 1, nút nào là 2 tùy loại chuột, cứ thử). Chuột trái và chuột phải không chọn được vì game cần dùng. Nếu nút hông không ăn, kiểm tra phần mềm của chuột xem nút đó có đang được gán việc khác không.
 
 **Các cài đặt khác:**
