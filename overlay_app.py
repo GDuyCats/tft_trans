@@ -1,14 +1,13 @@
 import ctypes
-import io
 import queue
 import threading
+import time
 import tkinter as tk
 import webbrowser
 
 import keyboard
 import mouse
 import mss
-import mss.tools
 from PIL import Image
 
 import translator
@@ -17,7 +16,7 @@ from crop_cache import CropCache
 from game_window import is_game_in_front
 from settings import KEY_ACTIONS, MOUSE_ACTIONS, MOUSE_BUTTONS, load_settings, save_settings
 from translation_history import TranslationHistory
-from translator import translate_image
+from translator import TranslationCancelled, translate_image
 from tray_icon import TrayIcon
 
 # User settings (keys, language, ...) live in settings.json and can be changed
@@ -59,11 +58,13 @@ last_result = None  # (translations, monitor) of the last translation, for the "
 # ---------- Screenshot and AI ----------
 
 # Take a screenshot of the main monitor; return the PNG bytes and the monitor area
+# Returns the screenshot as a PIL image. It is not saved as PNG first:
+# encoding a full-screen PNG took about 0.5s and the image was then decoded again.
 def capture_screen():
     with mss.MSS() as screen:
         monitor = screen.monitors[1]
         shot = screen.grab(monitor)
-        return mss.tools.to_png(shot.rgb, shot.size), monitor
+        return Image.frombytes("RGB", shot.size, shot.rgb), monitor
 
 
 def get_monitor():
@@ -88,12 +89,17 @@ def print_translations(translations):
 # Runs in a separate thread, so the window does not freeze while waiting for the AI
 def translation_worker(mode, my_request_id):
     try:
-        image_bytes, monitor = capture_screen()
-        image = Image.open(io.BytesIO(image_bytes))
+        started = time.perf_counter()
+        image, monitor = capture_screen()
         language = settings["language"]
+        screenshot_seconds = time.perf_counter() - started
 
         # 1. Show the names we already know right away...
-        remembered = crop_cache.lookup(image, language)
+        # (only when "Remember translated cards" is on: it can match the wrong card)
+        use_memory = settings["use_card_memory"]
+        cache_started = time.perf_counter()
+        remembered = crop_cache.lookup(image, language) if use_memory else []
+        cache_seconds = time.perf_counter() - cache_started
         if remembered:
             print(f"Remembered {len(remembered)} name(s), asking the AI for anything new...")
             events.put(("early_result", my_request_id, remembered, monitor))
@@ -102,15 +108,31 @@ def translation_worker(mode, my_request_id):
 
         # Tell the user when Google is busy and we wait to try again
         # (not when remembered names are on screen: they stay visible meanwhile)
+        waits = []  # seconds waited because Google was busy
+
         def on_retry(seconds):
+            waits.append(seconds)
             if not remembered:
                 events.put(("status", my_request_id, f"Google is busy, trying again in {seconds}s..."))
 
         # 2. ...but still ask the AI: there may be new names, and it corrects a wrong match
-        translations, model = translate_image(image_bytes, mode, language, on_retry)
-        print(f"Translated with {model}")
-        crop_cache.remember(image, translations, language)
+        timings = {}
+        # Stop asking Google as soon as this translation is cancelled or given up
+        def should_stop():
+            return request_id != my_request_id
+
+        translations, model = translate_image(image, mode, language, on_retry, timings, should_stop)
+        total = time.perf_counter() - started
+        # Where the time went, to find what makes a translation slow
+        waited = f" incl. {sum(waits)}s waiting (Google busy)" if waits else ""
+        print(f"Timing: screenshot {screenshot_seconds:.1f}s · cache {cache_seconds:.2f}s · "
+              f"prepare {timings['prepare']:.1f}s · AI {timings['ai']:.1f}s{waited} ({model}) · "
+              f"checks {timings['checks']:.1f}s · total {total:.1f}s")
+        if use_memory:
+            crop_cache.remember(image, translations, language)
         events.put(("result", my_request_id, translations, monitor, image))
+    except TranslationCancelled:
+        print("Translation cancelled, no more requests sent.")
     except Exception as error:
         events.put(("error", my_request_id, str(error)))
 

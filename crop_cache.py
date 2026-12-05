@@ -14,7 +14,9 @@ FINGERPRINT_SIZE = (48, 12)  # names are wide and short, so the fingerprint is t
 # How different two fingerprints may be and still count as "the same name"
 # (average difference per pixel, 0 = identical, 255 = black vs white).
 # Kept strict on purpose: a wrong translation is worse than a slow one.
-MATCH_THRESHOLD = 6
+# Measured in a real game: two DIFFERENT augments in the same slot scored 6.5 to 11.7,
+# so the first value (6) was too close; the same name scores about 0-3.
+MATCH_THRESHOLD = 4
 # Only these types are remembered, because their text never changes (a trait panel always
 # lists every breakpoint; only the highlighted line changes). Champion tooltips do change
 # (star level, unlock progress such as 0/1 -> 1/1), so champions always go to the AI.

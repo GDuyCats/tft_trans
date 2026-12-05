@@ -214,7 +214,7 @@ def test_busy_servers_are_tried_again_after_a_wait(monkeypatch):
     answers = [ServerError("503 UNAVAILABLE"), ServerError("503 UNAVAILABLE"), ("ok", "fake-model")]
     waits, retries = [], []
 
-    def fake_try_every_model(contents, schema):
+    def fake_try_every_model(contents, schema, should_stop=None):
         answer = answers.pop(0)
         if isinstance(answer, Exception):
             raise answer
@@ -231,7 +231,7 @@ def test_busy_servers_are_tried_again_after_a_wait(monkeypatch):
 
 
 def test_other_errors_are_not_tried_again(monkeypatch):
-    def wrong_key(contents, schema):
+    def wrong_key(contents, schema, should_stop=None):
         raise ValueError("API key not valid")
 
     monkeypatch.setattr(translator, "try_every_model", wrong_key)
@@ -239,6 +239,31 @@ def test_other_errors_are_not_tried_again(monkeypatch):
 
     with pytest.raises(ValueError):
         translator.generate(["prompt"], str)
+
+
+def test_slower_models_are_asked_to_think_less():
+    assert translator.THINKING_LEVELS.get("gemini-3.6-flash") == "low"
+    assert "gemini-3.5-flash-lite" not in translator.THINKING_LEVELS  # already the fastest by default
+
+
+def test_no_more_requests_after_the_translation_is_cancelled(monkeypatch):
+    calls = []
+
+    def busy(contents, schema, should_stop=None):
+        calls.append(1)
+        raise ServerError("503 UNAVAILABLE")
+
+    cancelled = []
+    monkeypatch.setattr(translator, "try_every_model", busy)
+    monkeypatch.setattr(translator.time, "sleep", lambda seconds: cancelled.append(True))  # user cancels while waiting
+
+    with pytest.raises(translator.TranslationCancelled):
+        translator.generate(["prompt"], str, should_stop=lambda: bool(cancelled))
+    assert len(calls) == 1  # only the first round was sent
+
+
+def test_card_memory_is_off_by_default():
+    assert DEFAULT_SETTINGS["use_card_memory"] is False
 
 
 # ---------- translator.shrink_image: smaller screenshots ----------
@@ -254,6 +279,13 @@ def test_big_screenshots_are_shrunk_and_keep_their_shape():
     small = Image.open(io.BytesIO(small_bytes))
     assert mime_type == "image/jpeg"
     assert small.size == (translator.MAX_IMAGE_WIDTH, 720)
+
+
+def test_a_screenshot_can_be_given_as_an_image_not_only_as_file_bytes():
+    screenshot = Image.new("RGB", (2560, 1440), "white")
+    small_bytes, mime_type = translator.shrink_image(screenshot)
+    assert mime_type == "image/jpeg"
+    assert Image.open(io.BytesIO(small_bytes)).size == (1280, 720)
 
 
 def test_small_screenshots_are_not_enlarged():

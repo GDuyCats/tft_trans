@@ -101,6 +101,11 @@ class SettingsTab:
                        variable=self.in_place_var).grid(row=row, column=0, columnspan=2, sticky="w", pady=2)
         row += 1
 
+        self.card_memory_var = tk.BooleanVar()
+        tk.Checkbutton(frame, text="Remember translated cards (experimental, can show a wrong card for a moment)",
+                       variable=self.card_memory_var).grid(row=row, column=0, columnspan=2, sticky="w", pady=2)
+        row += 1
+
         tk.Label(frame, text="Side panel position").grid(row=row, column=0, sticky="w", pady=2)
         self.panel_var = tk.StringVar()
         ttk.Combobox(frame, textvariable=self.panel_var, values=list(PANEL_OPTIONS),
@@ -126,6 +131,7 @@ class SettingsTab:
         self.language_var.set(name_for(LANGUAGE_OPTIONS, self.settings["language"]))
         self.auto_hide_var.set(str(self.settings["auto_hide_seconds"]))
         self.in_place_var.set(self.settings["description_in_place"])
+        self.card_memory_var.set(self.settings["use_card_memory"])
         self.panel_var.set(name_for(PANEL_OPTIONS, self.settings["panel_side"]))
         for action, variable in self.mouse_vars.items():
             variable.set(name_for(MOUSE_OPTIONS, self.settings[action]))
@@ -245,6 +251,7 @@ class SettingsTab:
         self.settings["language"] = LANGUAGE_OPTIONS[self.language_var.get()]
         self.settings["auto_hide_seconds"] = int(self.auto_hide_var.get())
         self.settings["description_in_place"] = self.in_place_var.get()
+        self.settings["use_card_memory"] = self.card_memory_var.get()
         self.settings["panel_side"] = PANEL_OPTIONS[self.panel_var.get()]
         self.saved_settings = dict(self.settings)
         self.on_save(dict(self.settings))

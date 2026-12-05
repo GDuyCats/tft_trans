@@ -63,7 +63,7 @@ Chuyển sang game và dùng các phím dưới đây.
 | **F10** | Tắt app. |
 | **Icon TFT** cạnh đồng hồ | Bấm chuột trái: mở bảng điều khiển. Chuột phải: menu **Open control panel / Translation history** (xem lại bản dịch) **/ User guide** (mở hướng dẫn này) **/ Quit** (tắt app). |
 
-**App tự nhớ lõi, trang bị và tộc/hệ đã dịch:** lần sau gặp lại đúng chỗ đó, bản dịch hiện **ngay lập tức** kèm dòng *"Checking for new text..."*. Vài giây sau AI kiểm tra lại cả màn hình và bổ sung những gì mới. Nếu lúc đó Google bị quá tải, bản dịch đã nhớ **vẫn được giữ** trên màn hình. Tướng thì **không** được nhớ, vì khung tướng thay đổi theo cấp sao và tiến độ mở khóa. Muốn app quên hết thì xóa thư mục `cache`.
+**Nhớ thẻ đã dịch (thử nghiệm, tắt sẵn):** bật ô **"Remember translated cards"** trong Settings thì lần sau gặp lại đúng chỗ đó, bản dịch hiện **ngay lập tức** kèm dòng *"Checking for new text..."*. Vài giây sau AI kiểm tra lại cả màn hình và bổ sung những gì mới. Nếu lúc đó Google bị quá tải, bản dịch đã nhớ **vẫn được giữ** trên màn hình. Tướng thì **không** được nhớ, vì khung tướng thay đổi theo cấp sao và tiến độ mở khóa. Muốn app quên hết thì xóa thư mục `cache`. **Lưu ý:** khi thử trong game thật, tính năng này có lúc nhận nhầm một lõi khác nằm cùng chỗ và hiện sai bản dịch trong vài giây (trước khi AI sửa lại), nên nó được tắt sẵn.
 
 **Mẹo khi dùng:**
 - Rê chuột lên tướng hoặc trang bị cho tooltip hiện ra, **giữ nguyên chuột**, rồi bấm **F7**.
@@ -143,6 +143,7 @@ Chỉ có `"en"` cũng được: thiếu ngôn ngữ nào thì app bỏ qua ngô
 | Hiện tượng | Cách xử lý |
 |---|---|
 | Bấm F7 mà **không thấy gì trên game** | Đổi game sang **Borderless/Windowed** (mục 2). Nếu vẫn không được, chuột phải `run.bat` → **Run as administrator**. |
+| Dịch **chậm** | Xem dòng **`Timing:`** trong cửa sổ đen sau mỗi lần dịch: nó ghi thời gian chụp màn hình, AI trả lời (kèm số giây phải chờ vì Google bận) và bước kiểm tra. Phần lớn thời gian thường là **AI**; nếu có chữ "Google busy" thì là do máy chủ Google quá tải. |
 | Hiện **"Google is busy, trying again..."** hoặc cửa sổ đen báo **`503 UNAVAILABLE`** | Máy chủ Google đang quá tải. App tự thử model khác, rồi tự chờ 2 giây, 4 giây và thử lại. Nếu vẫn bận, chờ 1–2 phút rồi bấm lại. |
 | Hiện **"Took too long"** | Mạng chậm hoặc Google quá tải. Bấm F7 lại. |
 | Hiện **"Error, see the terminal"** | Xem dòng lỗi cuối cùng trong cửa sổ đen. Lỗi có chữ `API key` thì kiểm tra lại file `.env`. |

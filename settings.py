@@ -14,6 +14,9 @@ DEFAULT_SETTINGS = {
     "panel_side": "right",  # where the description panel appears: "left" or "right"
     "translate_mouse": "",  # a mouse button that also translates ("" = none), see MOUSE_BUTTONS
     "show_last_mouse": "",  # a mouse button that also shows the last translation again
+    # Experimental, off by default: remember translated cards by a picture of their name area.
+    # Measured in a real game it sometimes matched a DIFFERENT augment in the same slot.
+    "use_card_memory": False,
     "game_process": "",  # e.g. "TFT.exe": translate only when this program is in front ("" = anywhere)
 }
 

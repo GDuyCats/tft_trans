@@ -19,6 +19,11 @@ from pydantic import BaseModel
 #   GEMINI_MODELS=gemini-4-neon,gemini-3.5-flash-lite
 DEFAULT_MODELS = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.1-flash-lite"]
 REQUEST_TIMEOUT_SECONDS = 15  # give up on one model after this long
+# How much each model "thinks" before answering. More thinking = slower. Flash-Lite already
+# defaults to the fastest level; bigger models default to "medium", too slow for an overlay.
+# Models not listed keep their default.
+THINKING_LEVELS = {"gemini-3.6-flash": "low", "gemini-4-neon": "low"}
+
 # When every model is busy at the same time, wait this many seconds and try them all again.
 # Overloads usually last only a few seconds.
 RETRY_WAITS = [2, 4]
@@ -241,11 +246,15 @@ def guess_mime_type(image_bytes):
 # Make the screenshot smaller (width MAX_IMAGE_WIDTH, JPEG) so it is faster to send and read.
 # Positions (box_2d) are relative (0-1000), so they still match the full-size screen.
 # Returns (image bytes, mime type).
-def shrink_image(image_bytes):
-    if MAX_IMAGE_WIDTH is None:
-        return image_bytes, guess_mime_type(image_bytes)
-    image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
-    if image.width > MAX_IMAGE_WIDTH:
+# Accepts the image as file bytes (PNG/JPEG, e.g. from the evaluation) or as a PIL image
+# (a screenshot from the app); returns (JPEG bytes, mime type)
+def shrink_image(image):
+    if isinstance(image, (bytes, bytearray)):
+        if MAX_IMAGE_WIDTH is None:
+            return image, guess_mime_type(image)
+        image = Image.open(io.BytesIO(image))
+    image = image.convert("RGB")
+    if MAX_IMAGE_WIDTH is not None and image.width > MAX_IMAGE_WIDTH:
         new_height = round(image.height * MAX_IMAGE_WIDTH / image.width)
         image = image.resize((MAX_IMAGE_WIDTH, new_height), Image.LANCZOS)
     output = io.BytesIO()
@@ -260,36 +269,61 @@ def is_temporary_error(error):
     return any(word in text for word in ("ServerError", "Timeout", "503", "UNAVAILABLE"))
 
 
+# Raised when the app no longer wants the answer (the user cancelled or the app gave up),
+# so no more requests are sent to Google for it
+class TranslationCancelled(Exception):
+    pass
+
+
+def stop_if_cancelled(should_stop):
+    if should_stop and should_stop():
+        raise TranslationCancelled()
+
+
 # Ask Gemini, trying the next model when one fails. When every model is busy, wait and try
 # them all again (see RETRY_WAITS). on_retry(seconds) is called before each wait, so the
-# app can tell the user. The answer is forced into the given shape (schema).
+# app can tell the user. should_stop() is checked before every request: when it returns
+# True, TranslationCancelled is raised. The answer is forced into the given shape (schema).
 # Returns (parsed answer, model name).
-def generate(contents, schema, on_retry=None):
+def generate(contents, schema, on_retry=None, should_stop=None):
     for wait in RETRY_WAITS + [None]:  # None: last round, no more waiting
+        stop_if_cancelled(should_stop)
         try:
-            return try_every_model(contents, schema)
+            return try_every_model(contents, schema, should_stop)
+        except TranslationCancelled:
+            raise
         except Exception as error:
             if wait is None or not is_temporary_error(error):
                 raise
+            stop_if_cancelled(should_stop)
             print(f"Every model is busy, trying again in {wait}s...")
             if on_retry:
                 on_retry(wait)
             time.sleep(wait)
 
 
+# The request settings for one model (JSON in the given shape, and its thinking level)
+def build_config(model, schema):
+    config = {"response_mime_type": "application/json", "response_schema": schema, "temperature": 0}
+    level = THINKING_LEVELS.get(model)
+    if level:
+        try:
+            config["thinking_config"] = types.ThinkingConfig(thinking_level=level)
+        except Exception:  # an older library without thinking levels: keep the model's default
+            pass
+    return types.GenerateContentConfig(**config)
+
+
 # One round: each model in turn, until one answers
-def try_every_model(contents, schema):
+def try_every_model(contents, schema, should_stop=None):
     last_error = None
     for model in MODELS:
+        stop_if_cancelled(should_stop)
         try:
             response = client.models.generate_content(
                 model=model,
                 contents=contents,
-                config=types.GenerateContentConfig(
-                    response_mime_type="application/json",
-                    response_schema=schema,
-                    temperature=0,
-                ),
+                config=build_config(model, schema),
             )
             return json.loads(response.text), model
         except Exception as error:  # busy (503), timeout, network problem...
@@ -341,14 +375,25 @@ def repair_untranslated_descriptions(translations, language, glossary):
     return translations
 
 
-# Send a screenshot to Gemini and return (list of translations, name of the model that answered)
-def translate_image(image_bytes, mode, language, on_retry=None):
+# Send a screenshot (file bytes or a PIL image) to Gemini and return
+# (list of translations, name of the model that answered).
+# timings: an optional dict that receives how long each step took, in seconds
+# ("prepare": shrink the image, "ai": the answer incl. waits, "checks": names + description check)
+def translate_image(image, mode, language, on_retry=None, timings=None, should_stop=None):
+    timings = timings if timings is not None else {}
+    start = time.perf_counter()
     glossary = load_glossary()  # reloaded every time, so glossary edits apply right away
-    small_bytes, mime_type = shrink_image(image_bytes)
+    small_bytes, mime_type = shrink_image(image)
     image_part = types.Part.from_bytes(data=small_bytes, mime_type=mime_type)
     prompt = build_prompt(mode, language, glossary)
+    timings["prepare"] = time.perf_counter() - start
 
-    translations, model = generate([image_part, prompt], list[Translation], on_retry)
+    start = time.perf_counter()
+    translations, model = generate([image_part, prompt], list[Translation], on_retry, should_stop)
+    timings["ai"] = time.perf_counter() - start
+
+    start = time.perf_counter()
     translations = apply_official_names(translations, language, glossary)
     translations = repair_untranslated_descriptions(translations, language, glossary)
+    timings["checks"] = time.perf_counter() - start
     return translations, model
